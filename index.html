@@ -98,7 +98,8 @@ function closeModeloInfo() { document.getElementById('modelo-overlay').style.dis
   --pos:    #2ecc8a; /* verde — más oscuro que #47ffb4, legible */
   --neg:    #ff4766;
   --text:   #d8dce8;
-  --dim:    #4a5268;
+  --dim:    var(--text); /* pedido explícito: texto gris ilegible en fondo oscuro -> blanco */
+  --dim-bg: #4a5268; /* valor original de --dim, para los pocos usos como borde/fondo (no texto) */
   --dim2:   #2a2f40;
   --serif:  'Libre Baskerville', Georgia, serif;
   --mono:   'Azeret Mono', 'Courier New', monospace;
@@ -330,7 +331,8 @@ function closeModeloInfo() { document.getElementById('modelo-overlay').style.dis
   --pos:  #56CFB2;
   --neg:  #FF6B6B;
   --text: #E8E0D0;
-  --dim:  #6B7280;
+  --dim:  var(--text); /* pedido explícito: texto gris ilegible en fondo oscuro -> blanco */
+  --dim-bg: #6B7280; /* valor original de --dim, para los pocos usos como borde/fondo (no texto) */
   --dim2: #2C3038;
   --serif:  'Libre Baskerville', Georgia, serif;
   --mono:   'IBM Plex Mono', 'Courier New', monospace;
@@ -506,7 +508,8 @@ function closeModeloInfo() { document.getElementById('modelo-overlay').style.dis
   --pos:  #56d1b2;
   --neg:  #ff6b6b;
   --text: #e8edf5;
-  --dim:  #5a7a96;
+  --dim:  var(--text); /* pedido explícito: texto gris ilegible en fondo oscuro -> blanco */
+  --dim-bg: #5a7a96; /* valor original de --dim, para los pocos usos como borde/fondo (no texto) */
   --dim2: #132240;
   --acc:  #47b4ff;
   --serif:  'Inter', 'Segoe UI', sans-serif;
@@ -812,7 +815,7 @@ body {
 }
 
 .nav { flex: 1; overflow-y: auto; padding: 8px 0 16px; }
-.nav-group { padding: 12px 20px 4px; font-size: 8px; letter-spacing: .22em; text-transform: uppercase; color: var(--dim); }
+.nav-group { padding: 12px 20px 4px; font-size: 8.5px; font-weight: 600; letter-spacing: .22em; text-transform: uppercase; color: var(--dim); }
 .nav-item {
   display: flex; align-items: center; gap: 10px;
   width: 100%; padding: 9px 20px;
@@ -854,7 +857,7 @@ body {
 .chip.on-ser { border-color:var(--acc); color:var(--acc); background:rgba(100,100,80,.07); }
 .chip.on-ind { border-color:#c447ff; color:#c447ff; background:rgba(196,71,255,.07); }
 .chip.on-pro { border-color:#1a9e68; color:#1a9e68; background:rgba(71,255,180,.07); }
-.chip.on-sin { border-color:var(--dim); color:var(--text); background:rgba(74,82,104,.07); }
+.chip.on-sin { border-color:var(--dim-bg, var(--dim)); color:var(--text); background:rgba(74,82,104,.07); }
 /* Rubro badge inline */
 .rb { display:inline-block; padding:2px 6px; border-radius:2px; font-size:8.5px; font-family:var(--mono); }
 .rb-ali { background:rgba(255,140,71,.12); color:#ff8c47; border:1px solid rgba(255,140,71,.25); }
@@ -1401,7 +1404,7 @@ body.layout-compacto .kpi-value { font-size: 20px; }
   background:none; border:none; cursor:pointer; color:var(--dim);
   font-family:var(--mono); font-size:10px; padding:0; transition:color .15s;
 }
-.infl-dot { width:7px; height:7px; border-radius:50%; border:1.5px solid var(--dim); transition:all .15s; flex-shrink:0; }
+.infl-dot { width:7px; height:7px; border-radius:50%; border:1.5px solid var(--dim-bg, var(--dim)); transition:all .15s; flex-shrink:0; }
 .infl-toggle-btn.on { color:#b8a000; }
 .infl-toggle-btn.on .infl-dot { background:var(--y21); border-color:#b8a000; }
 
@@ -4471,7 +4474,7 @@ self.onmessage = async (e) => {
         <div class="diff-legend">
           <span><span class="dl-dot" style="background:var(--pos)"></span>Empresa nueva</span>
           <span><span class="dl-dot" style="background:var(--y21)"></span>Dato actualizado</span>
-          <span><span class="dl-dot" style="background:var(--dim)"></span>Sin cambio</span>
+          <span><span class="dl-dot" style="background:var(--dim-bg, var(--dim))"></span>Sin cambio</span>
         </div>
       </div>
 
@@ -14818,7 +14821,7 @@ function _renderListaFlujos() {
         <td style="${tdBase};font-family:var(--mono)">
           <strong>${f.periodo}</strong>
           <button onclick="event.stopPropagation();_editarPeriodoFlujo('${f.clave}')" title="Editar período"
-            style="padding:1px 3px;background:none;border:1px solid var(--dim);
+            style="padding:1px 3px;background:none;border:1px solid var(--dim-bg, var(--dim));
             color:var(--dim);font-size:7px;border-radius:2px;cursor:pointer;margin-left:3px;vertical-align:middle">✎</button>
         </td>
         <td style="${tdBase}">${tipoTag}${mesBadge}</td>
@@ -32221,8 +32224,8 @@ function renderHistory() {
   const syncCount    = _importHistory.filter(h=>h.tipo==='sync').length;
   const syncLabel    = syncCount > 0 ? ` · <span style="color:var(--acc)">${syncCount} sync</span>` : '';
   count.innerHTML = `${activeCount} importación${activeCount!==1?'es':''} · ${_importHistory.length} total${syncLabel}
-    ${activeCount > 0 ? `<button onclick="selectAllHistory(true)"  style="margin-left:8px;font-size:9px;padding:1px 6px;border:1px solid var(--dim);border-radius:2px;background:none;color:var(--dim);cursor:pointer">Selec. todas</button>
-    <button onclick="selectAllHistory(false)" style="margin-left:4px;font-size:9px;padding:1px 6px;border:1px solid var(--dim);border-radius:2px;background:none;color:var(--dim);cursor:pointer">Deselec.</button>
+    ${activeCount > 0 ? `<button onclick="selectAllHistory(true)"  style="margin-left:8px;font-size:9px;padding:1px 6px;border:1px solid var(--dim-bg, var(--dim));border-radius:2px;background:none;color:var(--dim);cursor:pointer">Selec. todas</button>
+    <button onclick="selectAllHistory(false)" style="margin-left:4px;font-size:9px;padding:1px 6px;border:1px solid var(--dim-bg, var(--dim));border-radius:2px;background:none;color:var(--dim);cursor:pointer">Deselec.</button>
     <button id="btn-del-sel" onclick="deleteSelected()" style="display:none;margin-left:8px;font-size:9px;padding:1px 8px;border:1px solid var(--neg);border-radius:2px;background:none;color:var(--neg);cursor:pointer;font-weight:600">🗑 Eliminar seleccionadas</button>` : ''}`;
 
   list.innerHTML = [..._importHistory].reverse().map((h, ridx) => {
@@ -41179,10 +41182,10 @@ function buildEstadoPatrimonial(b, bAnt) {
   const perAct = b.periodo || '—';
   const perAnt = bAnt ? (bAnt.periodo || '—') : null;
   const nCols  = ant ? 3 : 2;
-  const thS  = 'padding:5px 8px;text-align:right;font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);border-bottom:1px solid var(--bd);font-weight:500';
-  const thLS = 'padding:5px 8px;font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);border-bottom:1px solid var(--bd);font-weight:500';
+  const thS  = 'padding:5px 8px;text-align:right;font-size:9.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);border-bottom:1px solid var(--bd);font-weight:600';
+  const thLS = 'padding:5px 8px;font-size:9.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);border-bottom:1px solid var(--bd);font-weight:600';
 
-  return `<table style="width:100%;border-collapse:collapse;font-size:10.5px">
+  return `<table style="width:100%;border-collapse:collapse;font-size:11px">
     <thead><tr>
       <th style="${thLS}">Rubro</th>
       <th style="${thS}">${perAct}</th>
@@ -41192,8 +41195,8 @@ function buildEstadoPatrimonial(b, bAnt) {
     ${filas.map(f => {
       if (f.separador) return `<tr><td colspan="${nCols}" style="height:6px;border-bottom:1px solid var(--bd)"></td></tr>`;
       const indent = f.detalle ? 'padding-left:38px' : f.nivel === 1 ? 'padding-left:22px' : '';
-      const weight = (f.seccion || f.total) ? 'font-weight:600' : 'font-weight:400';
-      const fsz = f.detalle ? 'font-size:9.5px' : '';
+      const weight = (f.seccion || f.total) ? 'font-weight:700' : f.detalle ? 'font-weight:400' : 'font-weight:600';
+      const fsz = f.detalle ? 'font-size:10px' : '';
       const lc = f.detalle ? 'color:var(--dim)' : f.colorVal ? `color:${f.colorVal}` : f.seccion ? 'color:var(--acc)' : f.total ? 'color:var(--text)' : 'color:var(--dim)';
       const bgRow = f.seccion ? 'background:var(--s2)' : '';
       return `<tr style="border-bottom:1px solid var(--bd2);${bgRow}">
@@ -41222,10 +41225,10 @@ function buildAnalisisHorizontal(b, bAnt) {
 
   const perAct = b.periodo || '—';
   const perAnt = bAnt.periodo || '—';
-  const thS  = 'padding:5px 8px;text-align:right;font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);border-bottom:1px solid var(--bd);font-weight:500';
-  const thLS = 'padding:5px 8px;font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);border-bottom:1px solid var(--bd);font-weight:500';
+  const thS  = 'padding:5px 8px;text-align:right;font-size:9.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);border-bottom:1px solid var(--bd);font-weight:600';
+  const thLS = 'padding:5px 8px;font-size:9.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);border-bottom:1px solid var(--bd);font-weight:600';
 
-  return `<table style="width:100%;border-collapse:collapse;font-size:10.5px">
+  return `<table style="width:100%;border-collapse:collapse;font-size:11px">
     <thead><tr>
       <th style="${thLS}">Rubro</th>
       <th style="${thS}">Var. ${perAnt} → ${perAct}</th>
@@ -41233,11 +41236,11 @@ function buildAnalisisHorizontal(b, bAnt) {
     <tbody>
     ${filas.map(f => {
       if (f.separador) return `<tr><td colspan="2" style="height:6px;border-bottom:1px solid var(--bd)"></td></tr>`;
-      const weight = (f.seccion || f.total) ? 'font-weight:600' : 'font-weight:400';
+      const weight = (f.seccion || f.total) ? 'font-weight:700' : f.detalle ? 'font-weight:400' : 'font-weight:600';
       const lc = f.detalle ? 'color:var(--dim)' : f.seccion ? 'color:var(--acc)' : f.total ? 'color:var(--text)' : 'color:var(--dim)';
       const bgRow = f.seccion ? 'background:var(--s2)' : '';
       const indent = f.detalle ? 'padding-left:38px' : f.nivel === 1 ? 'padding-left:22px' : '';
-      const fsz = f.detalle ? 'font-size:9.5px' : '';
+      const fsz = f.detalle ? 'font-size:10px' : '';
       const pad = f.detalle ? '3px 8px' : '5px 8px';
 
       if (f.seccion) {
@@ -41255,7 +41258,7 @@ function buildAnalisisHorizontal(b, bAnt) {
         const pos = pct >= 0;
         const c   = pos ? 'var(--pos)' : 'var(--neg)';
         const arrow = pos ? '▲' : '▼';
-        pctHtml = `<span style="color:${c};font-family:var(--mono);font-size:${f.detalle?'9.5px':'11px'}">${arrow} ${Math.abs(pct).toFixed(2)}%</span>`;
+        pctHtml = `<span style="color:${c};font-family:var(--mono);font-size:${f.detalle?'10px':'11px'};font-weight:700">${arrow} ${Math.abs(pct).toFixed(2)}%</span>`;
         const barW = Math.min(Math.abs(pct), 100);
         barHtml = `<div style="margin-top:3px;height:4px;border-radius:2px;background:var(--bd2);overflow:hidden">
           <div style="height:100%;width:${barW}%;background:${c};border-radius:2px;transition:width .3s"></div>
@@ -41287,7 +41290,7 @@ function buildESPConParticipacion(b, bAnt) {
     if (v == null) return '<td></td>';
     const pct = Math.abs(v / aT * 100);
     const isTotal = Math.abs(pct - 100) < 0.5;
-    if (isTotal) return `<td style="padding:4px 8px;text-align:right;font-size:9px;color:var(--dim2)">100%</td>`;
+    if (isTotal) return `<td style="padding:4px 8px;text-align:right;font-size:9.5px;color:var(--dim2)">100%</td>`;
     const barW = Math.min(pct, 100).toFixed(2);
     const c = color || 'var(--acc)';
     return `<td style="padding:4px 8px;text-align:right;white-space:nowrap">
@@ -41295,15 +41298,15 @@ function buildESPConParticipacion(b, bAnt) {
         <div style="width:36px;height:3px;background:var(--bd2);border-radius:2px;overflow:hidden;flex-shrink:0">
           <div style="height:100%;width:${barW}%;background:${c};border-radius:2px"></div>
         </div>
-        <span style="font-family:var(--mono);font-size:9.5px;color:${c};font-weight:600;min-width:34px;text-align:right">${pct.toFixed(2)}%</span>
+        <span style="font-family:var(--mono);font-size:10px;color:${c};font-weight:700;min-width:34px;text-align:right">${pct.toFixed(2)}%</span>
       </div>
     </td>`;
   };
   const perAct = b.periodo || '—';
   const nCols  = 3;
-  const thS  = 'padding:5px 8px;text-align:right;font-size:8.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);border-bottom:1px solid var(--bd);font-weight:500';
-  const thLS = 'padding:5px 8px;font-size:8.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);border-bottom:1px solid var(--bd);font-weight:500';
-  return `<table style="width:100%;border-collapse:collapse;font-size:10.5px">
+  const thS  = 'padding:5px 8px;text-align:right;font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);border-bottom:1px solid var(--bd);font-weight:600';
+  const thLS = 'padding:5px 8px;font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);border-bottom:1px solid var(--bd);font-weight:600';
+  return `<table style="width:100%;border-collapse:collapse;font-size:11px">
     <thead><tr>
       <th style="${thLS}">Rubro</th>
       <th style="${thS}">${perAct}</th>
@@ -41313,10 +41316,10 @@ function buildESPConParticipacion(b, bAnt) {
     ${filas.map(f => {
       if (f.separador) return `<tr><td colspan="${nCols}" style="height:5px;background:var(--bg);border-top:1px solid var(--bd);border-bottom:1px solid var(--bd)"></td></tr>`;
       const indent = f.detalle ? 'padding-left:38px' : f.nivel === 1 ? 'padding-left:22px' : '';
-      const weight = (f.seccion || f.total) ? 'font-weight:600' : 'font-weight:400';
+      const weight = (f.seccion || f.total) ? 'font-weight:700' : f.detalle ? 'font-weight:400' : 'font-weight:600';
       const lc = f.detalle ? 'color:var(--dim)' : f.colorVal ? `color:${f.colorVal}` : f.seccion ? 'color:var(--acc)' : f.total ? 'color:var(--text)' : 'color:var(--dim)';
       const bgRow = f.seccion ? 'background:var(--s2)' : f.total && f.colorVal === 'var(--pos)' ? 'background:var(--pos-lt)' : '';
-      const fsz = f.detalle ? 'font-size:9.5px' : '';
+      const fsz = f.detalle ? 'font-size:10px' : '';
       const pad = f.detalle ? '3px 8px' : '5px 8px';
       if (f.seccion) {
         return `<tr style="border-bottom:1px solid var(--bd2);${bgRow}">
