@@ -21401,7 +21401,7 @@ function _empresasActivasSinComposicionMinima() {
   const porEmpresa = {};
   (DATA.autoridades || []).filter(a => _autoridadEsVigente(a, hoy)).forEach(a => {
     const emp = _nombreCanonicoAutoridad(a.empresa);
-    const cargo = _normCargoAutoridad(a.cargo);
+    const cargo = _cargoCanonicoRpt(a.cargo);
     if (!porEmpresa[emp]) porEmpresa[emp] = { director: false, sindico: false };
     if (CARGOS_DIRECTOR_PRESIDENTE_RPT.includes(cargo)) porEmpresa[emp].director = true;
     if (CARGOS_SINDICO_TITULAR_RPT.includes(cargo)) porEmpresa[emp].sindico = true;
@@ -21876,8 +21876,33 @@ function _fmtFechaAutoridad(f) {
   return f ? f.split('-').reverse().join('/') : '—';
 }
 
+// Variantes de género o sinónimo del mismo cargo cargadas tal cual en
+// los datos reales ("DIRECTORA", "PRESIDENTA", "SECRETARIA GENERAL") —
+// el orden jerárquico y el mínimo exigido no dependen del género de la
+// palabra, solo de a qué cargo corresponde (pedido explícito). El label
+// que se MUESTRA en el reporte/tabla nunca se toca acá — esto solo
+// resuelve a qué cargo de ORDEN_CARGOS_RPT_AUTORIDADES equivale, para
+// calcular el rango o si cuenta para el mínimo.
+const _CARGO_ALIAS_RPT = {
+  'PRESIDENTA':         'PRESIDENTE',
+  'VICEPRESIDENTA':     'VICEPRESIDENTE',
+  'DIRECTORA':          'DIRECTOR',
+  'DIRECTORA TITULAR':  'DIRECTOR TITULAR',
+  'DIRECTORA SUPLENTE': 'DIRECTOR SUPLENTE',
+  'SECRETARIA':         'SECRETARIO',
+  'SECRETARIA GENERAL': 'SECRETARIO',
+  'SECRETARIO GENERAL': 'SECRETARIO',
+  'SINDICA':            'SINDICO',
+  'SINDICA TITULAR':    'SINDICO TITULAR',
+  'SINDICA SUPLENTE':   'SINDICO SUPLENTE',
+};
+function _cargoCanonicoRpt(cargo) {
+  const norm = _normCargoAutoridad(cargo);
+  return _CARGO_ALIAS_RPT[norm] || norm;
+}
+
 function _rangoCargoRpt(cargo) {
-  const norm = _normCargoAutoridad(cargo); // sin acentos: "SÍNDICO" → "SINDICO"
+  const norm = _cargoCanonicoRpt(cargo); // sin acentos y sin variantes de género: "DIRECTORA"/"SÍNDICO" → "DIRECTOR"/"SINDICO"
   const i = ORDEN_CARGOS_RPT_AUTORIDADES.indexOf(norm);
   return i === -1 ? ORDEN_CARGOS_RPT_AUTORIDADES.length : i;
 }
@@ -22151,7 +22176,7 @@ function _construirReporteAutoridades(selEmp, verHistorial, ocultarSuplentes, oc
   let filas = (DATA.autoridades || []).map(a => ({ ...a, empresa: _nombreCanonicoAutoridad(a.empresa) }));
   if (selEmp) filas = filas.filter(a => a.empresa === selEmp);
   if (!verHistorial) filas = filas.filter(esVigente);
-  if (ocultarSuplentes) filas = filas.filter(a => !CARGOS_SUPLENTES_RPT.includes(_normCargoAutoridad(a.cargo)));
+  if (ocultarSuplentes) filas = filas.filter(a => !CARGOS_SUPLENTES_RPT.includes(_cargoCanonicoRpt(a.cargo)));
   // Orden: empresa → jerarquía del cargo (ver ORDEN_CARGOS_RPT_AUTORIDADES)
   // → nombre, a pedido explícito del usuario (antes era alfabético por cargo).
   filas.sort((a,b) =>
