@@ -18854,6 +18854,7 @@ function exportarFlujoExcel() {
     border-top:1px solid ${T.bd}; color:${T.dim}; font-size:8px; font-family:inherit; margin-top:10px; }
 
   @media print {
+    * { -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; color-adjust:exact !important; }
     body { background:${T.s1}; }
     .page { padding:10px; }
     .header { box-shadow:none; }
