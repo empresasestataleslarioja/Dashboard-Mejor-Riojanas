@@ -5266,6 +5266,14 @@ self.onmessage = async (e) => {
         📄 Informe Word
       </button>
 
+      <button onclick="_rptSueldosCargas()"
+        title="Sueldos, cargas sociales, SAC, cargas sociales SAC y honorarios (directorio y contratos/profesionales) de todos los flujos de 3er cuatrimestre proyectados cargados, por empresa"
+        style="padding:5px 12px;background:rgba(83,74,183,.08);
+        border:1.5px solid #534ab7;color:#8b7fd6;border-radius:4px;
+        cursor:pointer;font-family:var(--mono);font-size:9.5px;white-space:nowrap">
+        📋 Sueldos y Cargas 3erC
+      </button>
+
       <button id="btn-export-excel" onclick="_exportarFlujoSmartBtn()"
         style="padding:5px 12px;background:rgba(71,255,180,.08);
         border:1.5px solid var(--pos);color:#1a9e68;border-radius:4px;
@@ -15395,6 +15403,152 @@ function _flujoLaboralRows(f) {
     const ov = r.label in cfg ? cfg[r.label] : null;
     return ov !== null ? ov : _esRubroLaboral(r.label);
   });
+}
+
+// ── REPORTE: Sueldos, Cargas Sociales y Honorarios — 3er Cuatrimestre ──
+// Pedido explícito: a diferencia de _flujoLaboral (que suma TODO a un
+// único total de costo laboral), acá cada rubro se clasifica en UNA de
+// 6 columnas separadas. El orden de la lista importa: cada test()
+// excluye explícitamente las palabras de las columnas que van antes,
+// así que un rubro cae en una sola columna (nunca se cuenta dos veces).
+const _CONCEPTOS_SUELDOS_CARGAS_RPT = [
+  { clave:'sueldos',              label:'Sueldos / Remuneraciones',
+    test: u => !u.includes('CARGA') && !u.includes('HONORAR') &&
+      !u.includes('SAC') && !u.includes('ANUAL COMPLEMENTARIO') && !u.includes('AGUINALDO') &&
+      (u.includes('REMUNER') || u.includes('SALARIO') || u.includes('HABERES') ||
+       u.includes('JORNAL') || (u.includes('SUELDO') && !u.includes('LIQUIDAC'))) },
+  { clave:'cargasSociales',       label:'Cargas Sociales',
+    test: u => u.includes('CARGA') && u.includes('SOCIAL') &&
+      !u.includes('SAC') && !u.includes('ANUAL COMPLEMENTARIO') && !u.includes('AGUINALDO') },
+  { clave:'sac',                  label:'SAC',
+    test: u => !u.includes('CARGA') &&
+      (u.includes('SAC') || u.includes('ANUAL COMPLEMENTARIO') || u.includes('AGUINALDO')) },
+  { clave:'cargasSocialesSac',    label:'Cargas Sociales SAC',
+    test: u => u.includes('CARGA') &&
+      (u.includes('SAC') || u.includes('ANUAL COMPLEMENTARIO') || u.includes('AGUINALDO')) },
+  { clave:'honorariosDirectorio', label:'Honorarios Directorio',
+    test: u => u.includes('HONORAR') && u.includes('DIRECT') },
+  // Catch-all: cualquier otro "HONORARIOS..." (contador, legales, Arca,
+  // auditoría, etc.) que no sea de directorio cae acá.
+  { clave:'honorariosContratos',  label:'Honorarios Contratos/Profesionales',
+    test: u => u.includes('HONORAR') && !u.includes('DIRECT') },
+];
+function _normLblSueldosCargasRpt(s) {
+  return (s || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+}
+// "3er/3°/3º/tercer Cuatrimestre", sin importar el año — se apoya en
+// _parsePeriodoFlujoStr (ya tolera esas variantes), no en comparar el
+// texto del período a mano.
+function _esFlujo3erCuatrimestre(f) {
+  const p = _parsePeriodoFlujoStr(f?.periodo);
+  return !!p && p.tipo === 'cuat' && p.num === 3;
+}
+function _flujos3erCuatrimestreProyectados() {
+  return Object.values(DATA.flujos || {})
+    .filter(f => f && f.tipo === 'proyectado' && _esFlujo3erCuatrimestre(f))
+    .sort((a, b) => (a.empresa||'').localeCompare(b.empresa||'', 'es') || (a.periodo||'').localeCompare(b.periodo||'', 'es'));
+}
+function _conceptosSueldosCargasFlujo(f) {
+  const totales = {};
+  _CONCEPTOS_SUELDOS_CARGAS_RPT.forEach(c => { totales[c.clave] = 0; });
+  (f.rubros || []).forEach(r => {
+    if (r.esTotal || r.actual == null) return;
+    const u = _normLblSueldosCargasRpt(r.label);
+    const c = _CONCEPTOS_SUELDOS_CARGAS_RPT.find(c => c.test(u));
+    if (c) totales[c.clave] += Math.abs(r.actual);
+  });
+  return totales;
+}
+function _construirReporteSueldosCargas() {
+  const flujos = _flujos3erCuatrimestreProyectados();
+  const fmt = v => '$ ' + Math.round(v).toLocaleString('es-AR');
+
+  const filas = flujos.map(f => ({ empresa: f.empresa, periodo: f.periodo, totales: _conceptosSueldosCargasFlujo(f) }));
+  const totalesGenerales = {};
+  _CONCEPTOS_SUELDOS_CARGAS_RPT.forEach(c => { totalesGenerales[c.clave] = filas.reduce((s, fi) => s + fi.totales[c.clave], 0); });
+
+  const thCols = _CONCEPTOS_SUELDOS_CARGAS_RPT.map(c =>
+    `<th style="padding:6px 8px;text-align:right;font-size:8pt;text-transform:uppercase;letter-spacing:.04em;color:#185fa5;border-bottom:2px solid #185fa5">${c.label}</th>`
+  ).join('');
+
+  const filasHtml = filas.length
+    ? filas.map((fi, i) => `<tr style="border-bottom:1px solid #e5e5e5;${i%2?'background:#fafbfd':''}">
+        <td style="padding:6px 10px;font-size:9pt;font-weight:600;color:#1a1a1a">${fi.empresa}</td>
+        <td style="padding:6px 10px;font-size:8pt;color:#888;font-family:monospace">${fi.periodo}</td>
+        ${_CONCEPTOS_SUELDOS_CARGAS_RPT.map(c => `<td style="padding:6px 8px;text-align:right;font-size:9pt;font-family:monospace">${fi.totales[c.clave] ? fmt(fi.totales[c.clave]) : '<span style="color:#ccc">—</span>'}</td>`).join('')}
+      </tr>`).join('')
+    : `<tr><td colspan="${2 + _CONCEPTOS_SUELDOS_CARGAS_RPT.length}" style="padding:20px;text-align:center;color:#888">No hay flujos de 3er cuatrimestre proyectados cargados.</td></tr>`;
+
+  const filaTotal = filas.length ? `<tr style="border-top:2px solid #185fa5;background:#f0f4fb">
+      <td style="padding:7px 10px;font-size:9pt;font-weight:700;color:#185fa5" colspan="2">TOTAL (${filas.length} empresa${filas.length!==1?'s':''})</td>
+      ${_CONCEPTOS_SUELDOS_CARGAS_RPT.map(c => `<td style="padding:7px 8px;text-align:right;font-size:9pt;font-weight:700;color:#185fa5;font-family:monospace">${fmt(totalesGenerales[c.clave])}</td>`).join('')}
+    </tr>` : '';
+
+  const totalNominaCargas = ['sueldos','cargasSociales','sac','cargasSocialesSac'].reduce((s,k) => s + totalesGenerales[k], 0);
+  const totalHonorarios = totalesGenerales.honorariosDirectorio + totalesGenerales.honorariosContratos;
+  const kpis = `<div class="kg3">
+      ${_rptKpi('Empresas incluidas', filas.length, '3er cuatrimestre proyectado', '#185fa5')}
+      ${_rptKpi('Total nómina + cargas', fmt(totalNominaCargas), 'sueldos + cargas + SAC + cargas SAC', '#0f6e56')}
+      ${_rptKpi('Total honorarios', fmt(totalHonorarios), 'directorio + contratos/profesionales', '#534ab7')}
+    </div>`;
+
+  const subt = 'Flujos de fondos · 3er cuatrimestre · importes proyectados';
+  const html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Sueldos y Cargas</title>' + _rptCSS() + `<style>
+      /* 8 columnas (empresa+período+6 conceptos) no entran cómodas en A4
+         retrato — este reporte, a diferencia del resto que reusa
+         _rptCSS() tal cual, se imprime apaisado (@page propio, no toca
+         el de _rptCSS porque cada reporte es un documento HTML aparte). */
+      @page{size:A4 landscape;margin:.7cm .7cm 1.2cm .7cm}
+      table.tblSC{width:100%;border-collapse:collapse;margin-top:10px;table-layout:auto}
+      table.tblSC th{white-space:normal;font-size:7.3pt;line-height:1.25}
+    </style></head><body><div class="pg">`
+    + _rptHeader('Sueldos, Cargas Sociales y Honorarios', subt, false)
+    + kpis
+    + `<table class="tblSC"><thead><tr>
+        <th style="padding:6px 10px;text-align:left;font-size:8pt;text-transform:uppercase;letter-spacing:.04em;color:#185fa5;border-bottom:2px solid #185fa5">Empresa</th>
+        <th style="padding:6px 10px;text-align:left;font-size:8pt;text-transform:uppercase;letter-spacing:.04em;color:#185fa5;border-bottom:2px solid #185fa5">Período</th>
+        ${thCols}
+      </tr></thead><tbody>${filasHtml}${filaTotal}</tbody></table>`
+    + _rptFooter()
+    + '</div></body></html>';
+
+  return { html, filas };
+}
+function _rptSueldosCargas() {
+  const { html } = _construirReporteSueldosCargas();
+  let overlay = document.getElementById('_sc_rpt_overlay');
+  if (overlay) overlay.remove();
+  overlay = document.createElement('div');
+  overlay.id = '_sc_rpt_overlay';
+  overlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;z-index:999999;display:flex;flex-direction:column;background:#1a1f2e';
+
+  const bar = document.createElement('div');
+  bar.style.cssText = 'display:flex;align-items:center;gap:14px;padding:8px 16px;background:#1a1f2e;border-bottom:1px solid #333;flex-shrink:0';
+  const lbl = document.createElement('span');
+  lbl.style.cssText = 'color:#aaa;font-size:9pt;font-family:monospace;flex:1';
+  lbl.textContent = 'Sueldos, Cargas Sociales y Honorarios — 3er Cuatrimestre';
+  bar.appendChild(lbl);
+
+  const btnPrint = document.createElement('button');
+  btnPrint.textContent = '🖨 Imprimir';
+  btnPrint.style.cssText = 'padding:6px 16px;background:#185fa5;color:#fff;border:none;border-radius:4px;font-size:9pt;cursor:pointer;font-family:monospace;font-weight:600';
+  btnPrint.onclick = () => { iframe.contentWindow.focus(); iframe.contentWindow.print(); };
+
+  const btnClose = document.createElement('button');
+  btnClose.textContent = '✕ Cerrar';
+  btnClose.style.cssText = 'padding:6px 14px;background:#333;color:#aaa;border:1px solid #555;border-radius:4px;font-size:9pt;cursor:pointer;font-family:monospace';
+  btnClose.onclick = () => overlay.remove();
+
+  bar.appendChild(btnPrint);
+  bar.appendChild(btnClose);
+
+  const iframe = document.createElement('iframe');
+  iframe.style.cssText = 'flex:1;border:none;background:#fff';
+  overlay.appendChild(bar);
+  overlay.appendChild(iframe);
+  document.body.appendChild(overlay);
+  const doc = iframe.contentDocument || iframe.contentWindow.document;
+  doc.open(); doc.write(html); doc.close();
 }
 
 // ── Override de rubros por flujo ─────────────────────────────────────────────
