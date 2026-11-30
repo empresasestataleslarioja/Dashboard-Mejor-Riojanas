@@ -18872,7 +18872,7 @@ function exportarFlujoExcel() {
     <div class="periods">
       <span class="period-tag">▶ ${fA.periodo}</span>
       <span style="color:rgba(255,255,255,.4);font-size:10px;align-self:center">vs</span>
-      <span class="period-tag" style="opacity:.7">${fB.periodo}</span>
+      <span class="period-tag" style="background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.14)">${fB.periodo}</span>
       <span style="margin-left:auto;color:rgba(255,255,255,.45);font-size:9px;font-family:monospace;align-self:center">${fecha}</span>
     </div>
   </div>
@@ -18883,7 +18883,7 @@ function exportarFlujoExcel() {
       <thead><tr>
         <th style="text-align:left;width:34%;padding-left:14px">Concepto</th>
         <th>${fA.periodo}</th>
-        <th style="opacity:.7">${fB.periodo}</th>
+        <th>${fB.periodo}</th>
         <th>Var.</th>
       </tr></thead>
       <tbody>${(()=>{
@@ -19011,8 +19011,8 @@ function exportarFlujoExcel() {
       <thead><tr>
         <th style="text-align:left;width:34%;padding-left:14px">Concepto</th>
         <th>${fA.periodo}</th>
-        <th style="opacity:.7">${fB.periodo}</th>
-        ${ipc?`<th style="opacity:.5" title="Valor anterior actualizado por IPC ${ipc}%">${fB.periodo} + IPC</th>`:''}
+        <th>${fB.periodo}</th>
+        ${ipc?`<th title="Valor anterior actualizado por IPC ${ipc}%">${fB.periodo} + IPC</th>`:''}
         <th>Var. nominal</th>
         <th>Var. real${ipc?' (Fisher)':''}</th>
       </tr></thead>
