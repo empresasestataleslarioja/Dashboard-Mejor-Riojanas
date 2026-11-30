@@ -15436,14 +15436,22 @@ const _CONCEPTOS_SUELDOS_CARGAS_RPT = [
 function _normLblSueldosCargasRpt(s) {
   return (s || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 }
-function _conceptosSueldosCargasFlujo(f) {
+// mes (opcional, ej. "DICIEMBRE"): usa el valor REAL de ese mes
+// (r.porMes[mes], el desglose mensual que ya trae cada rubro desde el
+// Excel cargado — ver parseo de flujos) en vez del total del período
+// completo. No es un promedio calculado: es el dato que ya existe en el
+// flujo para ese mes puntual (pedido explícito). Sin mes, usa r.actual
+// (el total del período), como antes.
+function _conceptosSueldosCargasFlujo(f, mes) {
   const totales = {};
   _CONCEPTOS_SUELDOS_CARGAS_RPT.forEach(c => { totales[c.clave] = 0; });
   (f.rubros || []).forEach(r => {
-    if (r.esTotal || r.actual == null) return;
+    if (r.esTotal) return;
+    const v = mes ? r.porMes?.[mes] : r.actual;
+    if (v == null) return;
     const u = _normLblSueldosCargasRpt(r.label);
     const c = _CONCEPTOS_SUELDOS_CARGAS_RPT.find(c => c.test(u));
-    if (c) totales[c.clave] += Math.abs(r.actual);
+    if (c) totales[c.clave] += Math.abs(v);
   });
   return totales;
 }
@@ -15611,9 +15619,13 @@ function _rptSueldosCargas() {
 // que al tildarse reemplaza (solo para ESTE informe, nunca el flujo
 // guardado) los valores que vendrían del flujo.
 function _renderConfigSueldosCargas(body, anio) {
-  const empresas = Object.keys(rubros || {}).sort((a, b) => a.localeCompare(b, 'es'));
-  body.innerHTML = empresas.map(emp => {
-    const f = _ultimoFlujoProyectadoEmpresaAnio(emp, anio);
+  // Orden por defecto: primero las empresas con flujo cargado ese año,
+  // después las que no — alfabético dentro de cada grupo (pedido
+  // explícito, igual criterio que el orden final del reporte).
+  const empresas = Object.keys(rubros || {})
+    .map(emp => ({ emp, f: _ultimoFlujoProyectadoEmpresaAnio(emp, anio) }))
+    .sort((a, b) => (!!a.f === !!b.f) ? a.emp.localeCompare(b.emp, 'es') : (a.f ? -1 : 1));
+  body.innerHTML = empresas.map(({ emp, f }) => {
     const meses = f && Array.isArray(f.meses) && f.meses.length ? f.meses : null;
 
     const infoPeriodo = f
@@ -15674,21 +15686,18 @@ function _generarInformeSueldosCargasDesdeConfig(cfgOverlay, body, anio) {
     if (!clave) return; // sin flujo y sin carga manual tildada -> no se incluye
     const f = DATA.flujos[clave];
     if (!f) return;
-    const meses = Array.isArray(f.meses) && f.meses.length ? f.meses : null;
     const mes = row.querySelector('._sc_mes')?.value || null;
     const periodoLabel = mes ? (_capMes(mes) + ' ' + anio) : f.periodo;
-    // Pedido explícito: el importe debe reflejar SOLO el mes elegido, no
-    // el cuatrimestre/trimestre completo — como el Excel cargado no trae
-    // desglose real por mes, se prorratea el total del período en partes
-    // iguales entre sus meses (promedio mensual), mismo criterio de
-    // "promedio mensual" ya usado en el Informe Word al comparar
-    // períodos de distinta cantidad de meses.
-    const divisor = (mes && meses && meses.length > 1) ? meses.length : 1;
-    const totalesPeriodo = _conceptosSueldosCargasFlujo(f);
-    const totales = {};
-    _CONCEPTOS_SUELDOS_CARGAS_RPT.forEach(c => { totales[c.clave] = totalesPeriodo[c.clave] / divisor; });
-    filas.push({ empresa, periodoLabel, totales, manual: false });
+    // El importe debe reflejar SOLO el mes elegido — no un promedio
+    // calculado, sino el valor REAL de ese mes que ya trae el flujo
+    // (r.porMes, cargado desde el Excel), vía _conceptosSueldosCargasFlujo.
+    filas.push({ empresa, periodoLabel, totales: _conceptosSueldosCargasFlujo(f, mes), manual: false });
   });
+
+  // Orden por defecto: primero las empresas cuya fila surge de un flujo
+  // realmente cargado, después las de carga manual — alfabético dentro
+  // de cada grupo (pedido explícito).
+  filas.sort((a, b) => (a.manual === b.manual) ? a.empresa.localeCompare(b.empresa, 'es') : (a.manual ? 1 : -1));
 
   const empresasManual = filas.filter(fi => fi.manual).map(fi => fi.empresa);
   const html = _construirReporteSueldosCargas(filas, anio, empresasManual);
