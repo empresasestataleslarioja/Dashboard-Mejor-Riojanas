@@ -3202,11 +3202,9 @@ self.onmessage = async (e) => {
                 <option value="PRESIDENTE">PRESIDENTE</option>
                 <option value="VICEPRESIDENTE">VICEPRESIDENTE</option>
                 <option value="DIRECTOR TITULAR">DIRECTOR TITULAR</option>
-                <option value="DIRECTOR">DIRECTOR</option>
                 <option value="SECRETARIO">SECRETARIO</option>
                 <option value="DIRECTOR SUPLENTE">DIRECTOR SUPLENTE</option>
                 <option value="SÍNDICO TITULAR">SÍNDICO TITULAR</option>
-                <option value="SÍNDICO">SÍNDICO</option>
                 <option value="SÍNDICO SUPLENTE">SÍNDICO SUPLENTE</option>
                 <option value="__otro__">OTRO (ESPECIFICAR)…</option>
               </select>
@@ -33751,6 +33749,28 @@ function _limpiarDuplicadosAutoridades() {
   return eliminados;
 }
 
+// Unifica terminología — pedido explícito: "DIRECTOR"/"DIRECTORA" pasan
+// a "DIRECTOR TITULAR"/"DIRECTORA TITULAR", y "SÍNDICO"/"SINDICA" pasan
+// a "SÍNDICO TITULAR"/"SINDICA TITULAR" (se preserva la grafía/acento/
+// género tal como está cargado, solo se agrega "TITULAR" cuando falta).
+// No toca los suplentes (cargo distinto) ni los que ya dicen "TITULAR".
+// Corre automáticamente en cada sync (mismo criterio que
+// _limpiarDuplicadosAutoridades, justo abajo de esa llamada), así que
+// autoridades cargadas antes de este cambio (o traídas sin "TITULAR"
+// desde un Excel/Sheets viejo) se autocorrigen solas.
+const _CARGOS_A_TITULARIZAR = { 'DIRECTOR': 1, 'DIRECTORA': 1, 'SINDICO': 1, 'SINDICA': 1 };
+function _normalizarCargosTitularAutoridades() {
+  if (!Array.isArray(DATA.autoridades)) return 0;
+  let corregidos = 0;
+  DATA.autoridades.forEach(a => {
+    if (_CARGOS_A_TITULARIZAR[_normCargoAutoridad(a.cargo)]) {
+      a.cargo = (a.cargo || '').trim() + ' TITULAR';
+      corregidos++;
+    }
+  });
+  return corregidos;
+}
+
 function limpiarDuplicadosTrans() {
   const antes = DATA.transferencias.length;
 
@@ -49072,6 +49092,18 @@ function applyCloudData(cloud, opts) {
         // Publicar la limpieza — sin esto, los duplicados siguen en Sheets
         // tal cual y cualquier otro dispositivo que sincronice los vuelve a
         // bajar, deshaciendo la limpieza hecha acá.
+        try { marcarPendienteGuardar(['autoridades']); } catch(e) {}
+      }
+    } catch(e) {}
+
+    // Unificar terminología — "DIRECTOR"/"DIRECTORA"/"SÍNDICO"/"SINDICA"
+    // sueltos (sin "TITULAR") pasan a "... TITULAR" (ver
+    // _normalizarCargosTitularAutoridades) — corre en cada sync, igual
+    // criterio que la limpieza de duplicados de arriba.
+    try {
+      const _autCargosNormalizados = _normalizarCargosTitularAutoridades();
+      if (_autCargosNormalizados) {
+        console.log('[LR] Autoridades: ' + _autCargosNormalizados + ' cargo(s) normalizado(s) a "TITULAR" (DIRECTOR/DIRECTORA/SÍNDICO/SINDICA sin calificar).');
         try { marcarPendienteGuardar(['autoridades']); } catch(e) {}
       }
     } catch(e) {}
