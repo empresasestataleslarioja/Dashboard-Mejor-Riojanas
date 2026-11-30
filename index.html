@@ -15492,7 +15492,7 @@ const _capMes = m => m ? m.charAt(0) + m.slice(1).toLowerCase() : '';
 // resueltas por el panel de configuración (_renderConfigSueldosCargas +
 // _generarInformeSueldosCargasDesdeConfig) — esta función solo arma el
 // HTML imprimible, agregando la columna de Total por empresa.
-function _construirReporteSueldosCargas(filas, anio) {
+function _construirReporteSueldosCargas(filas, anio, empresasManual) {
   const fmt = v => '$ ' + Math.round(v).toLocaleString('es-AR');
   const totalFila = t => _CONCEPTOS_SUELDOS_CARGAS_RPT.reduce((s, c) => s + (t[c.clave] || 0), 0);
 
@@ -15526,6 +15526,17 @@ function _construirReporteSueldosCargas(filas, anio) {
       ${_rptKpi('Total general', fmt(granTotal), 'todos los conceptos', '#534ab7')}
     </div>`;
 
+  // Pedido explícito: dejar constancia, DENTRO del reporte, de qué
+  // empresas se completaron a mano (no provienen de un flujo cargado en
+  // el sistema) — esta carga manual es exclusiva de este informe, no
+  // modifica ningún flujo guardado.
+  const avisoManualHtml = (empresasManual && empresasManual.length)
+    ? `<div style="margin:12px 0;padding:9px 14px;border:1px solid #d4a01755;background:#fff8e6;border-radius:4px">
+        <div style="font-weight:700;color:#8a6200;font-size:9.5pt;margin-bottom:3px">⚠ ${empresasManual.length} empresa${empresasManual.length!==1?'s':''} con datos cargados manualmente en este informe (no provienen de un flujo cargado en el sistema)</div>
+        <div style="font-size:8.5pt;color:#6b5000">${empresasManual.join(' · ')}</div>
+      </div>`
+    : '';
+
   const subt = 'Flujos de fondos · año ' + anio + ' · importes proyectados';
   const html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Sueldos y Cargas</title>' + _rptCSS() + `<style>
       /* 9 columnas (empresa+período+6 conceptos+total) no entran cómodas
@@ -15538,6 +15549,7 @@ function _construirReporteSueldosCargas(filas, anio) {
     </style></head><body><div class="pg">`
     + _rptHeader('Sueldos, Cargas Sociales y Honorarios', subt, false)
     + kpis
+    + avisoManualHtml
     + `<table class="tblSC"><thead><tr>
         <th style="padding:6px 10px;text-align:left;font-size:8pt;text-transform:uppercase;letter-spacing:.04em;color:#185fa5;border-bottom:2px solid #185fa5">Empresa</th>
         <th style="padding:6px 10px;text-align:left;font-size:8pt;text-transform:uppercase;letter-spacing:.04em;color:#185fa5;border-bottom:2px solid #185fa5">Período</th>
@@ -15592,26 +15604,35 @@ function _rptSueldosCargas() {
   if (anios.length) _render();
   else body.innerHTML = '<div style="padding:30px;text-align:center;color:#888">No hay ningún flujo proyectado cargado todavía.</div>';
 }
+// Pedido explícito: la carga manual tiene que poder usarse SIEMPRE, no
+// solo cuando no hay flujo — hay casos de flujo cargado pero de un
+// período anterior al que se quiere informar. Por eso cada fila (tenga
+// o no flujo detectado) tiene su propio checkbox "Cargar manualmente",
+// que al tildarse reemplaza (solo para ESTE informe, nunca el flujo
+// guardado) los valores que vendrían del flujo.
 function _renderConfigSueldosCargas(body, anio) {
   const empresas = Object.keys(rubros || {}).sort((a, b) => a.localeCompare(b, 'es'));
-  body.innerHTML = empresas.map((emp, idx) => {
+  body.innerHTML = empresas.map(emp => {
     const f = _ultimoFlujoProyectadoEmpresaAnio(emp, anio);
-    if (f) {
-      const meses = Array.isArray(f.meses) && f.meses.length ? f.meses : null;
-      const mesOpts = meses ? meses.map((m, i) => `<option value="${m}"${i===meses.length-1?' selected':''}>${_capMes(m)}</option>`).join('') : '';
-      return `<div class="_sc_row" data-empresa="${emp}" data-modo="flujo" data-clave="${f.clave}" style="display:flex;align-items:center;gap:10px;padding:7px 4px;border-bottom:1px solid #2a2f3e;flex-wrap:wrap">
-        <div style="width:220px;font-size:9pt;color:#eee;font-weight:600">${emp}</div>
-        <div style="width:170px;font-size:8pt;color:#8ac8e8">${f.periodo}</div>
-        ${meses
-          ? `<label style="font-size:8pt;color:#aaa;display:flex;align-items:center;gap:5px">Mostrar como mes: <select class="_sc_mes" style="padding:2px 6px;background:#242938;border:1px solid #444;color:#eee;border-radius:3px;font-family:monospace;font-size:8pt">${mesOpts}</select></label>`
-          : '<span style="font-size:8pt;color:#666">(sin detalle de meses — se usa el período tal cual)</span>'}
-      </div>`;
-    }
-    return `<div class="_sc_row" data-empresa="${emp}" data-modo="sin-flujo" style="display:flex;align-items:center;gap:10px;padding:7px 4px;border-bottom:1px solid #2a2f3e;flex-wrap:wrap">
+    const meses = f && Array.isArray(f.meses) && f.meses.length ? f.meses : null;
+
+    const infoPeriodo = f
+      ? `<div style="width:170px;font-size:8pt;color:#8ac8e8">${f.periodo}</div>`
+      : `<div style="width:170px;font-size:8pt;color:#c0392b">Sin flujo cargado ${anio}</div>`;
+
+    const mesOptsFlujo = meses ? meses.map((m, i) => `<option value="${m}"${i===meses.length-1?' selected':''}>${_capMes(m)}</option>`).join('') : '';
+    const mesSelectorFlujo = f
+      ? (meses
+          ? `<label class="_sc_mes_wrap" style="font-size:8pt;color:#aaa;display:flex;align-items:center;gap:5px">Mes: <select class="_sc_mes" style="padding:2px 6px;background:#242938;border:1px solid #444;color:#eee;border-radius:3px;font-family:monospace;font-size:8pt">${mesOptsFlujo}</select></label>`
+          : '<span class="_sc_mes_wrap" style="font-size:8pt;color:#666">(sin detalle de meses — se usa el período tal cual)</span>')
+      : '';
+
+    return `<div class="_sc_row" data-empresa="${emp}" data-clave="${f ? f.clave : ''}" style="display:flex;align-items:center;gap:10px;padding:7px 4px;border-bottom:1px solid #2a2f3e;flex-wrap:wrap">
       <div style="width:220px;font-size:9pt;color:#eee;font-weight:600">${emp}</div>
-      <div style="width:170px;font-size:8pt;color:#c0392b">Sin flujo cargado ${anio}</div>
+      ${infoPeriodo}
+      <span class="_sc_flujo_extra">${mesSelectorFlujo}</span>
       <label style="font-size:8pt;color:#aaa;display:flex;align-items:center;gap:5px;cursor:pointer">
-        <input type="checkbox" class="_sc_chk_manual">Cargar manualmente
+        <input type="checkbox" class="_sc_chk_manual">${f ? 'Cargar manualmente (reemplaza el flujo, solo en este informe)' : 'Cargar manualmente'}
       </label>
       <div class="_sc_manual_fields" style="display:none;align-items:center;gap:6px;flex-wrap:wrap">
         <select class="_sc_mes_manual" style="padding:2px 6px;background:#242938;border:1px solid #444;color:#eee;border-radius:3px;font-family:monospace;font-size:8pt">
@@ -15622,25 +15643,22 @@ function _renderConfigSueldosCargas(body, anio) {
     </div>`;
   }).join('');
 
-  body.querySelectorAll('._sc_row[data-modo="sin-flujo"]').forEach(row => {
+  body.querySelectorAll('._sc_row').forEach(row => {
     const chk = row.querySelector('._sc_chk_manual');
     const campos = row.querySelector('._sc_manual_fields');
-    chk.addEventListener('change', () => { campos.style.display = chk.checked ? 'flex' : 'none'; });
+    const flujoExtra = row.querySelector('._sc_flujo_extra');
+    chk.addEventListener('change', () => {
+      campos.style.display = chk.checked ? 'flex' : 'none';
+      if (flujoExtra) flujoExtra.style.display = chk.checked ? 'none' : '';
+    });
   });
 }
 function _generarInformeSueldosCargasDesdeConfig(cfgOverlay, body, anio) {
   const filas = [];
   body.querySelectorAll('._sc_row').forEach(row => {
     const empresa = row.dataset.empresa;
-    if (row.dataset.modo === 'flujo') {
-      const f = DATA.flujos[row.dataset.clave];
-      if (!f) return;
-      const mes = row.querySelector('._sc_mes')?.value || null;
-      const periodoLabel = mes ? (_capMes(mes) + ' ' + anio) : f.periodo;
-      filas.push({ empresa, periodoLabel, totales: _conceptosSueldosCargasFlujo(f), manual: false });
-    } else {
-      const chk = row.querySelector('._sc_chk_manual');
-      if (!chk || !chk.checked) return;
+    const chk = row.querySelector('._sc_chk_manual');
+    if (chk && chk.checked) {
       const mes = row.querySelector('._sc_mes_manual')?.value || '';
       const periodoLabel = (mes ? _capMes(mes) + ' ' : '') + anio;
       const totales = {};
@@ -15650,10 +15668,30 @@ function _generarInformeSueldosCargasDesdeConfig(cfgOverlay, body, anio) {
         if (!isNaN(v)) totales[inp.dataset.clave] = Math.abs(v);
       });
       filas.push({ empresa, periodoLabel, totales, manual: true });
+      return;
     }
+    const clave = row.dataset.clave;
+    if (!clave) return; // sin flujo y sin carga manual tildada -> no se incluye
+    const f = DATA.flujos[clave];
+    if (!f) return;
+    const meses = Array.isArray(f.meses) && f.meses.length ? f.meses : null;
+    const mes = row.querySelector('._sc_mes')?.value || null;
+    const periodoLabel = mes ? (_capMes(mes) + ' ' + anio) : f.periodo;
+    // Pedido explícito: el importe debe reflejar SOLO el mes elegido, no
+    // el cuatrimestre/trimestre completo — como el Excel cargado no trae
+    // desglose real por mes, se prorratea el total del período en partes
+    // iguales entre sus meses (promedio mensual), mismo criterio de
+    // "promedio mensual" ya usado en el Informe Word al comparar
+    // períodos de distinta cantidad de meses.
+    const divisor = (mes && meses && meses.length > 1) ? meses.length : 1;
+    const totalesPeriodo = _conceptosSueldosCargasFlujo(f);
+    const totales = {};
+    _CONCEPTOS_SUELDOS_CARGAS_RPT.forEach(c => { totales[c.clave] = totalesPeriodo[c.clave] / divisor; });
+    filas.push({ empresa, periodoLabel, totales, manual: false });
   });
 
-  const html = _construirReporteSueldosCargas(filas, anio);
+  const empresasManual = filas.filter(fi => fi.manual).map(fi => fi.empresa);
+  const html = _construirReporteSueldosCargas(filas, anio, empresasManual);
   cfgOverlay.remove();
   _abrirReporteSueldosCargas(html);
 }
