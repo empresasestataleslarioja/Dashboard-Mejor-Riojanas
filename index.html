@@ -21382,6 +21382,40 @@ function _empresasActivasSinAutoridadVigente() {
     .sort((a,b) => a.localeCompare(b,'es'));
 }
 
+// Cargos que cuentan para el mínimo de "director/presidente" y de
+// "síndico/síndico titular" — a propósito SIN los suplentes (DIRECTOR
+// SUPLENTE / SINDICO SUPLENTE): un suplente no es un titular en
+// ejercicio, así que no alcanza para cubrir el mínimo exigido.
+const CARGOS_DIRECTOR_PRESIDENTE_RPT = ['PRESIDENTE', 'VICEPRESIDENTE', 'DIRECTOR TITULAR', 'DIRECTOR'];
+const CARGOS_SINDICO_TITULAR_RPT     = ['SINDICO TITULAR', 'SINDICO'];
+
+// Empresas activas que, aunque tengan alguna autoridad vigente cargada,
+// no cumplen el mínimo exigido: al menos un director/presidente Y al
+// menos un síndico/síndico titular (pedido explícito) — superconjunto de
+// _empresasActivasSinAutoridadVigente (esa función solo detecta "cero
+// autoridades"; esta detecta también el caso de, por ejemplo, 3
+// directores cargados pero ningún síndico). Usada por el reporte
+// imprimible de Autoridades.
+function _empresasActivasSinComposicionMinima() {
+  const hoy = new Date().toISOString().slice(0,10);
+  const porEmpresa = {};
+  (DATA.autoridades || []).filter(a => _autoridadEsVigente(a, hoy)).forEach(a => {
+    const emp = _nombreCanonicoAutoridad(a.empresa);
+    const cargo = _normCargoAutoridad(a.cargo);
+    if (!porEmpresa[emp]) porEmpresa[emp] = { director: false, sindico: false };
+    if (CARGOS_DIRECTOR_PRESIDENTE_RPT.includes(cargo)) porEmpresa[emp].director = true;
+    if (CARGOS_SINDICO_TITULAR_RPT.includes(cargo)) porEmpresa[emp].sindico = true;
+  });
+  return Object.keys(rubros || {})
+    .filter(emp => !empresasInactivas[emp])
+    .map(emp => {
+      const c = porEmpresa[emp] || { director: false, sindico: false };
+      return (c.director && c.sindico) ? null : { empresa: emp, faltaDirector: !c.director, faltaSindico: !c.sindico };
+    })
+    .filter(Boolean)
+    .sort((a,b) => a.empresa.localeCompare(b.empresa,'es'));
+}
+
 function buildAutoridades() {
   const tbl = document.getElementById('tbl-autoridades');
   const lbl = document.getElementById('autoridades-tabla-lbl');
@@ -21733,8 +21767,11 @@ function cerrarVigenciaAutoridad(idx) {
 // (variante de grafía no contemplada, o cargo nuevo) cae al final, después
 // de todos los listados, en vez de romper el orden de los demás.
 const ORDEN_CARGOS_RPT_AUTORIDADES = [
+  // Pedido explícito: los síndicos van a continuación de presidente/
+  // director/secretario (titulares), y los suplentes (de director o de
+  // síndico) quedan todos al final.
   'PRESIDENTE','VICEPRESIDENTE','DIRECTOR TITULAR','DIRECTOR','SECRETARIO',
-  'DIRECTOR SUPLENTE','SINDICO TITULAR','SINDICO','SINDICO SUPLENTE',
+  'SINDICO TITULAR','SINDICO','DIRECTOR SUPLENTE','SINDICO SUPLENTE',
 ];
 // Normaliza la columna "¿Percibe honorarios?" a 'SI'/'NO'/'' — un padrón
 // externo suele traer variantes sueltas ("S", "Sí", "x") en vez de SI/NO
@@ -22180,21 +22217,25 @@ function _construirReporteAutoridades(selEmp, verHistorial, ocultarSuplentes, oc
     cardsHtml = `<div class="gridAut">${cards}</div>`;
   }
 
-  // Empresas activas sin ninguna autoridad vigente cargada — pedido
-  // explícito: que el reporte muestre directamente cuáles faltan, sin
-  // depender de encontrar la campana de alertas en la topbar. Ocultable
-  // (ocultarAdvertencias) para un reporte más corto/formal que no necesite
-  // este aviso operativo.
+  // Empresas activas que no cumplen el mínimo exigido de autoridades
+  // vigentes — al menos un director/presidente Y un síndico/síndico
+  // titular (pedido explícito) — para que el reporte muestre directamente
+  // cuáles faltan, sin depender de encontrar la campana de alertas en la
+  // topbar. Ocultable (ocultarAdvertencias) para un reporte más corto/
+  // formal que no necesite este aviso operativo.
   let faltantesHtml = '';
   if (!ocultarAdvertencias) {
-    const _faltantes = _empresasActivasSinAutoridadVigente();
+    const _faltantes = _empresasActivasSinComposicionMinima();
     faltantesHtml = _faltantes.length
       ? `<div style="margin:14px 0;padding:10px 14px;border:1px solid #c0392b55;background:#fdecea;border-radius:4px">
-          <div style="font-weight:700;color:#c0392b;font-size:10.5px;margin-bottom:4px">⚠ ${_faltantes.length} empresa${_faltantes.length!==1?'s':''} activa${_faltantes.length!==1?'s':''} sin autoridades vigentes cargadas</div>
-          <div style="font-size:9.5px;color:#7a2a20;line-height:1.6">${_faltantes.join(' · ')}</div>
+          <div style="font-weight:700;color:#c0392b;font-size:10.5px;margin-bottom:4px">⚠ ${_faltantes.length} empresa${_faltantes.length!==1?'s':''} activa${_faltantes.length!==1?'s':''} sin el mínimo de autoridades vigentes (director/presidente y síndico/síndico titular)</div>
+          <div style="font-size:9.5px;color:#7a2a20;line-height:1.7">${_faltantes.map(f => {
+            const falta = [f.faltaDirector ? 'director/presidente' : null, f.faltaSindico ? 'síndico/síndico titular' : null].filter(Boolean).join(' y ');
+            return `<div>${f.empresa} — falta ${falta}</div>`;
+          }).join('')}</div>
         </div>`
       : `<div style="margin:14px 0;padding:8px 14px;border:1px solid #0f6e5655;background:#eafaf3;border-radius:4px;font-size:9.5px;color:#0f6e56">
-          ✓ Todas las empresas activas tienen al menos una autoridad vigente cargada.
+          ✓ Todas las empresas activas tienen al menos un director/presidente y un síndico/síndico titular vigentes.
         </div>`;
   }
 
