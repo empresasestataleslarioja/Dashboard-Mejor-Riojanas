@@ -5274,6 +5274,14 @@ self.onmessage = async (e) => {
         📋 Sueldos y Cargas 3erC
       </button>
 
+      <button onclick="_rptHistoricoCobertura()"
+        title="Administrar el histórico de cobertura (ventas/gastos) por empresa — completar a mano los períodos sin flujo cargado en el sistema, para que aparezcan en la tabla del Informe Word"
+        style="padding:5px 12px;background:rgba(245,200,66,.08);
+        border:1.5px solid #f5c842;color:#d4a017;border-radius:4px;
+        cursor:pointer;font-family:var(--mono);font-size:9.5px;white-space:nowrap">
+        📈 Histórico cobertura
+      </button>
+
       <button id="btn-export-excel" onclick="_exportarFlujoSmartBtn()"
         style="padding:5px 12px;background:rgba(71,255,180,.08);
         border:1.5px solid var(--pos);color:#1a9e68;border-radius:4px;
@@ -15439,10 +15447,67 @@ function _historicoCoberturaFlujo(fA) {
       const egr = _flujoEgrDetTotal(f);
       const pct = (ingOp != null && egr) ? ingOp / Math.abs(egr) * 100 : null;
       if (pct == null) return null;
-      return { periodoAbr: _abreviarPeriodoFlujo(f.periodo), abs, pct };
+      return { periodoAbr: _abreviarPeriodoFlujo(f.periodo), abs, pct, anio: p.anio, manual: false };
     })
     .filter(Boolean)
     .sort((a, b) => a.abs - b.abs);
+}
+
+// Histórico de cobertura cargado A MANO — pedido explícito: completar los
+// períodos que no tengan un flujo cargado en el sistema (ej. años
+// anteriores a que la empresa empezara a cargar flujos acá). Guardado en
+// localStorage por empresa (nombre canónico del portafolio), administrado
+// desde el panel "📈 Histórico cobertura" — no modifica ningún flujo.
+const _LS_HIST_COBERTURA = 'lr_historico_cobertura_manual_v1';
+function _getHistCoberturaManualMap() {
+  try { return JSON.parse(localStorage.getItem(_LS_HIST_COBERTURA) || '{}'); } catch(e) { return {}; }
+}
+function _getHistCoberturaManual(empresaCanonica) {
+  return (_getHistCoberturaManualMap()[empresaCanonica] || []).map(r => ({ ...r, manual: true }));
+}
+function _setHistCoberturaManual(empresaCanonica, lista) {
+  const map = _getHistCoberturaManualMap();
+  if (lista.length) map[empresaCanonica] = lista; else delete map[empresaCanonica];
+  localStorage.setItem(_LS_HIST_COBERTURA, JSON.stringify(map));
+}
+
+// Histórico combinado (flujos cargados + carga manual) para el cuadro
+// "Coeficientes (ventas/gastos)" del Informe Word — ordenado
+// cronológicamente, excluyendo períodos en o después del analizado.
+function _historicoCoberturaCombinado(fA) {
+  if (!fA) return [];
+  const empCanon = _nombreCanonicoFlujo(fA.empresa);
+  const pA = _parsePeriodoFlujoStr(fA.periodo);
+  const absA = pA ? _absInicioPeriodo(pA) : null;
+  const auto = _historicoCoberturaFlujo(fA);
+  const manual = _getHistCoberturaManual(empCanon).filter(r => absA == null || r.abs < absA);
+  return [...auto, ...manual].sort((a, b) => a.abs - b.abs);
+}
+
+// Tabla real de Word ("Coeficientes (ventas/gastos)") con el histórico de
+// cobertura — pedido explícito: visualizarlo como tabla, no como oración
+// con lista separada por comas. Reemplaza el párrafo {{COV_VAR_TEXTO}}
+// completo (ver _reemplazoParrafo en generarInformeFlujo), así que no
+// depende de editar la plantilla .docx — arma la tabla entera en JS.
+function _tablaHistoricoCoberturaXml(filas) {
+  const escX = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const _fila = (label, pctTxt, negrita) => `<w:tr>
+      <w:tc><w:tcPr><w:tcW w:w="6682" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:spacing w:after="40"/><w:rPr><w:sz w:val="18"/>${negrita?'<w:b/>':''}</w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="18"/>${negrita?'<w:b/>':''}</w:rPr><w:t xml:space="preserve">${escX(label)}</w:t></w:r></w:p></w:tc>
+      <w:tc><w:tcPr><w:tcW w:w="2864" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:spacing w:after="40"/><w:jc w:val="right"/><w:rPr><w:sz w:val="18"/>${negrita?'<w:b/>':''}</w:rPr></w:pPr><w:r><w:rPr><w:sz w:val="18"/>${negrita?'<w:b/>':''}</w:rPr><w:t xml:space="preserve">${escX(pctTxt)}</w:t></w:r></w:p></w:tc>
+    </w:tr>`;
+  const headerRow = `<w:tr>
+      <w:tc><w:tcPr><w:tcW w:w="9546" w:type="dxa"/><w:gridSpan w:val="2"/><w:shd w:val="clear" w:color="auto" w:fill="D9D9D9"/></w:tcPr><w:p><w:pPr><w:spacing w:after="40"/><w:rPr><w:b/><w:sz w:val="18"/></w:rPr></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="18"/></w:rPr><w:t>Coeficientes (ventas/gastos)</w:t></w:r></w:p></w:tc>
+    </w:tr>`;
+  const dataRows = filas.length
+    ? filas.map(f => _fila(f.periodoAbr, f.pct.toFixed(0) + '%', false)).join('')
+    : _fila('Sin datos históricos cargados', '—', false);
+  return `<w:tbl>
+      <w:tblPr><w:tblStyle w:val="Tablaconcuadrcula"/><w:tblW w:w="0" w:type="auto"/><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>
+      <w:tblGrid><w:gridCol w:w="6682"/><w:gridCol w:w="2864"/></w:tblGrid>
+      ${headerRow}
+      ${dataRows}
+    </w:tbl>
+    <w:p><w:pPr><w:spacing w:line="360" w:lineRule="auto"/></w:pPr></w:p>`;
 }
 
 // Sueldos, cargas sociales y conceptos laborales similares (remuneraciones,
@@ -15801,6 +15866,96 @@ function _abrirReporteSueldosCargas(html) {
   document.body.appendChild(overlay);
   const doc = iframe.contentDocument || iframe.contentWindow.document;
   doc.open(); doc.write(html); doc.close();
+}
+
+// ── Panel: administrar histórico de cobertura (carga manual) ───────────
+// Pedido explícito: completar a mano los períodos de cobertura
+// (ventas/gastos) que no tengan un flujo cargado en el sistema, para que
+// aparezcan combinados con los detectados automáticamente en la tabla
+// del Informe Word (ver _historicoCoberturaCombinado). No modifica
+// ningún flujo — se guarda aparte, por empresa (ver _LS_HIST_COBERTURA).
+function _rptHistoricoCobertura() {
+  let overlay = document.getElementById('_hc_overlay');
+  if (overlay) overlay.remove();
+  overlay = document.createElement('div');
+  overlay.id = '_hc_overlay';
+  overlay.style.cssText = 'position:fixed;inset:0;z-index:999999;display:flex;flex-direction:column;background:#1a1f2e;color:#eee;font-family:monospace';
+
+  const bar = document.createElement('div');
+  bar.style.cssText = 'display:flex;align-items:center;gap:12px;padding:10px 16px;background:#13161f;border-bottom:1px solid #333;flex-shrink:0;flex-wrap:wrap';
+  bar.innerHTML = '<span style="font-size:10pt;font-weight:700;color:#d4a017">📈 Histórico de cobertura (ventas/gastos)</span>' +
+    '<label style="display:flex;align-items:center;gap:6px;font-size:9pt;color:#ccc;margin-left:12px">Empresa: ' +
+    '<select id="_hc_sel_emp" style="padding:3px 8px;background:#242938;border:1px solid #444;color:#eee;border-radius:3px;font-family:monospace;min-width:220px"></select></label>' +
+    '<span style="flex:1"></span>' +
+    '<button id="_hc_btn_cerrar" style="padding:6px 14px;background:#333;color:#aaa;border:1px solid #555;border-radius:4px;font-size:9pt;cursor:pointer;font-family:monospace">✕ Cerrar</button>';
+
+  const body = document.createElement('div');
+  body.id = '_hc_body';
+  body.style.cssText = 'flex:1;overflow-y:auto;padding:14px 18px';
+
+  overlay.appendChild(bar);
+  overlay.appendChild(body);
+  document.body.appendChild(overlay);
+
+  const selEmp = bar.querySelector('#_hc_sel_emp');
+  const empresas = Object.keys(rubros || {}).sort((a, b) => a.localeCompare(b, 'es'));
+  selEmp.innerHTML = empresas.map(e => `<option value="${e}">${e}</option>`).join('');
+  selEmp.onchange = () => _renderHistoricoCobertura(body, selEmp.value);
+  bar.querySelector('#_hc_btn_cerrar').onclick = () => overlay.remove();
+  if (empresas.length) _renderHistoricoCobertura(body, selEmp.value);
+}
+function _renderHistoricoCobertura(body, empresa) {
+  const autoRows = Object.values(DATA.flujos || {})
+    .filter(f => f && _nombreCanonicoFlujo(f.empresa) === empresa)
+    .map(f => {
+      const p = _parsePeriodoFlujoStr(f.periodo);
+      if (!p) return null;
+      const ingOp = _flujoIngOperativo(f);
+      const egr = _flujoEgrDetTotal(f);
+      const pct = (ingOp != null && egr) ? ingOp / Math.abs(egr) * 100 : null;
+      if (pct == null) return null;
+      return { periodoAbr: _abreviarPeriodoFlujo(f.periodo), abs: _absInicioPeriodo(p), pct, anio: p.anio, manual: false };
+    }).filter(Boolean);
+  const manualRows = _getHistCoberturaManual(empresa);
+  const todas = [...autoRows, ...manualRows].sort((a, b) => a.abs - b.abs);
+
+  const filasHtml = todas.length ? todas.map((r, i) => `<div style="display:flex;align-items:center;gap:10px;padding:6px 4px;border-bottom:1px solid #2a2f3e">
+      <span style="width:110px;font-size:9pt">${r.periodoAbr}</span>
+      <span style="width:70px;text-align:right;font-size:9pt;font-family:monospace">${r.pct.toFixed(2)}%</span>
+      <span style="font-size:8pt;color:${r.manual?'#f5c842':'#56d1b2'}">${r.manual ? '✎ manual' : '📊 flujo cargado'}</span>
+      ${r.manual ? `<button data-idx="${i}" class="_hc_btn_borrar" style="margin-left:auto;padding:2px 8px;background:#c0392b22;border:1px solid #c0392b55;color:#ff8899;border-radius:3px;cursor:pointer;font-size:8pt">✕ Borrar</button>` : ''}
+    </div>`).join('') : '<div style="padding:16px;text-align:center;color:#888">Sin períodos para esta empresa todavía.</div>';
+
+  body.innerHTML = `<div style="margin-bottom:14px">${filasHtml}</div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px;background:#13161f;border-radius:4px">
+      <span style="font-size:9pt;color:#aaa">Agregar período manual:</span>
+      <input id="_hc_in_label" placeholder="Ej: Ene/Mar/23" style="width:110px;padding:4px 6px;background:#242938;border:1px solid #444;color:#eee;border-radius:3px;font-size:9pt">
+      <input id="_hc_in_anio" type="number" placeholder="Año" style="width:70px;padding:4px 6px;background:#242938;border:1px solid #444;color:#eee;border-radius:3px;font-size:9pt">
+      <input id="_hc_in_mes" type="number" min="1" max="12" placeholder="Mes desde (1-12)" title="Mes de inicio del período, para ordenarlo cronológicamente" style="width:150px;padding:4px 6px;background:#242938;border:1px solid #444;color:#eee;border-radius:3px;font-size:9pt">
+      <input id="_hc_in_pct" type="number" step="any" placeholder="% cobertura" style="width:100px;padding:4px 6px;background:#242938;border:1px solid #444;color:#eee;border-radius:3px;font-size:9pt">
+      <button id="_hc_btn_agregar" style="padding:5px 12px;background:#d4a017;color:#1a1f2e;border:none;border-radius:4px;font-size:9pt;font-weight:700;cursor:pointer">+ Agregar</button>
+    </div>`;
+
+  body.querySelectorAll('._hc_btn_borrar').forEach(btn => {
+    btn.onclick = () => {
+      const fila = todas[parseInt(btn.dataset.idx, 10)];
+      const nuevaLista = _getHistCoberturaManual(empresa).filter(r =>
+        !(r.periodoAbr === fila.periodoAbr && r.abs === fila.abs && r.pct === fila.pct));
+      _setHistCoberturaManual(empresa, nuevaLista);
+      _renderHistoricoCobertura(body, empresa);
+    };
+  });
+  body.querySelector('#_hc_btn_agregar').onclick = () => {
+    const label = body.querySelector('#_hc_in_label').value.trim();
+    const anio = parseInt(body.querySelector('#_hc_in_anio').value, 10);
+    const mes = parseInt(body.querySelector('#_hc_in_mes').value, 10) || 1;
+    const pct = parseFloat(body.querySelector('#_hc_in_pct').value);
+    if (!label || !anio || isNaN(pct)) { alert('Completá período, año y % de cobertura.'); return; }
+    const lista = _getHistCoberturaManual(empresa);
+    lista.push({ periodoAbr: label, abs: anio * 12 + mes, pct, anio });
+    _setHistCoberturaManual(empresa, lista);
+    _renderHistoricoCobertura(body, empresa);
+  };
 }
 
 // ── Override de rubros por flujo ─────────────────────────────────────────────
@@ -19625,19 +19780,19 @@ async function generarInformeFlujo() {
     // proyectadas) — esta oración no tenía NINGÚN placeholder, quedaba
     // 100% hardcodeada de otro caso real (igual que el párrafo
     // EMSE/SULPHAMINE ya corregido en ANÁLISIS DE INGRESOS).
-    // Histórico de cobertura de TODOS los flujos previos cargados de
-    // esta misma empresa — pedido explícito: depende de la empresa y del
-    // flujo analizado (no una lista fija), se arma solo con lo que haya
-    // cargado en el sistema; sin flujos previos cargados, no agrega nada.
-    const _histCoberturaA = _historicoCoberturaFlujo(fA);
-    const textoHistoricoCobertura = _histCoberturaA.length
-      ? ' Asimismo, se detalla a continuación el comportamiento histórico de la cobertura (coeficiente ventas/gastos): ' +
-        _histCoberturaA.map(h => h.periodoAbr + ' ' + h.pct.toFixed(0) + '%').join(', ') + '.'
-      : '';
+    // Histórico de cobertura — combina flujos previos CARGADOS de esta
+    // misma empresa con carga manual (panel "📈 Histórico cobertura", para
+    // períodos sin flujo en el sistema) — pedido explícito: depende de la
+    // empresa y del flujo analizado, se visualiza como tabla (no como
+    // oración), no una lista fija de valores.
+    const _histCombinadoA = _historicoCoberturaCombinado(fA);
+    const _aniosHistA = [...new Set(_histCombinadoA.map(h => h.anio).filter(Boolean))].sort((a,b) => a - b);
+    const textoAniosHistA = _aniosHistA.length > 1
+      ? _aniosHistA.slice(0,-1).join(', ') + ' y ' + _aniosHistA[_aniosHistA.length - 1]
+      : (_aniosHistA[0] != null ? String(_aniosHistA[0]) : '');
     const covVarTexto = (covA != null && covB != null)
       ? (covA < covB ? 'disminuye' : covA > covB ? 'aumenta' : 'se mantiene en') + ' ' +
-        Math.abs(covA - covB).toFixed(2) + ' puntos (' + periodoAntAbr + ': ' + covB.toFixed(2) + '%; ' + periodoActAbr + ': ' + covA.toFixed(2) + '%)' +
-        textoHistoricoCobertura
+        Math.abs(covA - covB).toFixed(2) + ' puntos (' + periodoAntAbr + ': ' + covB.toFixed(2) + '%; ' + periodoActAbr + ': ' + covA.toFixed(2) + '%)'
       : '[COMPLETAR]';
     // Texto de la variación de cobertura de costo laboral con ingresos
     // propios — mismo problema que covVarTexto: "una disminución de 70,21
@@ -19685,7 +19840,6 @@ async function generarInformeFlujo() {
       '{{PERIODO_ANT_FULL}}':fB?.periodo || '[PERÍODO ANTERIOR]',
       '{{PERIODO_ACT_ABR}}': periodoActAbr,
       '{{PERIODO_ANT_ABR}}': periodoAntAbr,
-      '{{COV_VAR_TEXTO}}':   covVarTexto,
       '{{COV_LAB_VAR_TEXTO}}':covLabVarTexto,
       '{{DIR_VAR_REAL}}':    dirVarReal,
       '{{MESES_SOLICITUD}}': mesesSolicitud,
@@ -19721,6 +19875,18 @@ async function generarInformeFlujo() {
     };
     nuevoXml = _reemplazoParrafo(nuevoXml, '\\{\\{LISTA_VAR_EGRESOS\\}\\}', listaVarEgresosXml);
     nuevoXml = _reemplazoParrafo(nuevoXml, '\\{\\{LISTA_VAR_INGRESOS\\}\\}', listaVarIngresosXml);
+    // {{COV_VAR_TEXTO}}: reemplaza su párrafo completo por el mismo texto
+    // + (si hay histórico combinado — flujos cargados + carga manual) una
+    // tabla real de Word "Coeficientes (ventas/gastos)" — pedido
+    // explícito: visualizarlo como tabla, no como oración con lista.
+    const covParrafoXml = '<w:p w14:paraId="1B304CAC" w14:textId="29B1625A" w:rsidR="00C80E0A" w:rsidRPr="00E66829" w:rsidRDefault="00463CD9" w:rsidP="00E66829">' +
+      '<w:pPr><w:spacing w:line="360" w:lineRule="auto"/><w:ind w:firstLine="1560"/><w:jc w:val="both"/></w:pPr>' +
+      '<w:r><w:t xml:space="preserve">Realizando un análisis de la incidencia en cuanto a la cobertura de los gastos proyectados con las ventas proyectadas, se observa que el indicador ' +
+      _escXml(covVarTexto) +
+      (_histCombinadoA.length ? ' Asimismo, se detalla a continuación el comportamiento histórico de la cobertura, respecto a los años ' + _escXml(textoAniosHistA) + ':' : '') +
+      '</w:t></w:r></w:p>' +
+      (_histCombinadoA.length ? _tablaHistoricoCoberturaXml(_histCombinadoA) : '');
+    nuevoXml = _reemplazoParrafo(nuevoXml, '\\{\\{COV_VAR_TEXTO\\}\\}', covParrafoXml);
     for (const [placeholder, valor] of Object.entries(reemplazos)) {
       nuevoXml = nuevoXml.split(placeholder).join(valor);
     }
