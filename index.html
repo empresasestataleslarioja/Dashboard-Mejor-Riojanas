@@ -18939,20 +18939,22 @@ function exportarFlujoExcel() {
       <div class="val" style="color:${pColor(_varRealRes)};font-size:15px">${P(_varRealRes)}</div>
       <div class="note">descontando IPC ${ipc}%</div>
     </div>`:''}
-    <div style="grid-column:span 2;display:grid;grid-template-columns:1fr 1fr;gap:10px">
-      <div class="kpi-card" style="border-top-color:${covColor(covA)}">
-        <div class="lbl">COBERTURA ING/EGR</div>
-        <div class="val" style="color:${covColor(covA)}">${covA!=null?covA.toFixed(2)+'%':'—'}</div>
-        ${covB!=null?`<div class="note">ant: ${covB.toFixed(2)}%</div>`:''}
-        ${_varNomCov!=null?`<div class="note" style="color:${pColor(-_varNomCov)}">Var. nominal: ${P(_varNomCov)}</div>`:''}
-        ${_varRealCov!=null?`<div class="note" style="color:${pColor(-_varRealCov)}">Var. real: ${P(_varRealCov)}</div>`:''}
-      </div>
-      ${(labCovA||labCovB)?`<div class="kpi-card" style="border-top-color:${T.acc}">
-        <div class="lbl">COB. ING / COSTO LABORAL</div>
-        <div class="val" style="color:${T.acc}">${labCovA!=null?labCovA.toFixed(2)+'%':'—'}</div>
-        ${labCovB!=null?`<div class="note">ant: ${labCovB.toFixed(2)}%</div>`:''}
-      </div>`:'<div></div>'}
+    <div class="kpi-card" style="border-top-color:${covColor(covA)}">
+      <div class="lbl">COBERTURA ING/EGR</div>
+      <div class="val" style="color:${covColor(covA)}">${covA!=null?covA.toFixed(2)+'%':'—'}</div>
+      ${covB!=null?`<div class="note">ant: ${covB.toFixed(2)}%</div>`:''}
     </div>
+    <div class="kpi-card" style="border-top-color:${(covA!=null&&covB!=null)?(covA>covB?T.pos:T.neg):T.dim}">
+      <div class="lbl">Δ COBERTURA</div>
+      <div class="val" style="color:${(covA!=null&&covB!=null)?(covA>covB?T.pos:T.neg):T.dim}">${(covA!=null&&covB!=null)?(covA-covB>0?'+':'')+(covA-covB).toFixed(2)+'pp':'—'}</div>
+      ${_varNomCov!=null?`<div class="note" style="color:${pColor(-_varNomCov)}">Var. nominal: ${P(_varNomCov)}</div>`:''}
+      ${_varRealCov!=null?`<div class="note" style="color:${pColor(-_varRealCov)}">Var. real: ${P(_varRealCov)}</div>`:''}
+    </div>
+    ${(labCovA||labCovB)?`<div class="kpi-card" style="border-top-color:${T.acc}">
+      <div class="lbl">COB. ING / COSTO LABORAL</div>
+      <div class="val" style="color:${T.acc}">${labCovA!=null?labCovA.toFixed(2)+'%':'—'}</div>
+      ${labCovB!=null?`<div class="note">ant: ${labCovB.toFixed(2)}%</div>`:''}
+    </div>`:''}
     <div class="kpi-card" style="border-top-color:${T.pos}">
       <div class="lbl">${_tagMetrica} INGRESOS</div>
       <div class="val" style="color:${T.pos}">${C(ingA)}</div>
