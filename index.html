@@ -6261,7 +6261,10 @@ document.addEventListener('DOMContentLoaded', checkAuth);
   /* ── Layout ─────────────────────────────────────────────────────── */
   /* Mismo caso que en el media de mobile: el contenedor real es <body>,
      no una clase ".layout" (no existe en el HTML). */
-  body         { display:block !important; padding:0 !important; }
+  /* Más margen izquierdo que los demás — pedido explícito: estos
+     informes se archivan en expedientes o carpetas físicas y el margen
+     normal puede quedar tapado por broches u ojales. */
+  body         { display:block !important; padding:0 0 0 42px !important; }
   .scroll-area { padding:0 !important; overflow:visible !important;
                  height:auto !important; max-height:none !important; }
   .panel       { display:none !important; }
@@ -7437,6 +7440,10 @@ function _rptCSS() {
   @media print{
     *{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important}
     .rpt-rango-ctrl{display:none !important}
+    /* Más margen izquierdo que los demás — pedido explícito: estos
+       informes se archivan en expedientes o carpetas físicas y el margen
+       normal puede quedar tapado por broches u ojales. */
+    .pg{padding-left:42px}
   }
   </style>` + _rptRangoJS();
 }
@@ -9019,7 +9026,7 @@ html,body{font-family:var(--ui, 'Source Sans 3', 'Segoe UI', sans-serif);font-si
 table{width:100%;border-collapse:collapse}
 @media print{
   *{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important}
-  body{padding:8px}
+  body{padding:8px 8px 8px 42px}
   .row2,#bal-reexp-integ-wrap{break-inside:avoid}
 }
 </style>
@@ -9122,7 +9129,7 @@ function _rptClasificacionBalances() {
   .footer{display:flex;justify-content:space-between;padding:12px 0;border-top:1px solid #e3e6f0;
     color:#aaa;font-size:8px;font-family:IBM Plex Mono,Courier New,monospace;margin-top:16px}
   @media print{
-    body{background:#fff}.page{padding:10px}
+    body{background:#fff}.page{padding:10px 10px 10px 42px}
     .header{background:#1a3a8f !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .logos-area{color:#fff !important}
   }
@@ -9326,7 +9333,7 @@ function _rptBalanceEstado() {
     border-top:1px solid #f0f0f0;background:#fafafa}
   .footer{text-align:center;margin-top:20px;font-size:8px;color:#bbb;font-family:IBM Plex Mono,Courier New,monospace}
   @media print{
-    body{background:#fff}.page{padding:8px 10px}.card{break-inside:avoid}
+    body{background:#fff}.page{padding:8px 10px 8px 42px}.card{break-inside:avoid}
     .header{background:#1a3a8f !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .logos-area{color:#fff !important}
   }
@@ -9538,7 +9545,7 @@ function _rptBalanceIntegral() {
   tr:hover td{background:#f8faff}
   .footer{text-align:center;margin-top:24px;font-size:8px;color:#bbb;font-family:IBM Plex Mono,Courier New,monospace;padding-bottom:10px}
   @media print{
-    body{background:#fff}.page{padding:10px 12px}.emp-block{break-inside:avoid}
+    body{background:#fff}.page{padding:10px 12px 10px 42px}.emp-block{break-inside:avoid}
     .header{background:#1a3a8f !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .logos-area{color:#fff !important}
   }
@@ -9821,7 +9828,7 @@ function _rptResultadosEjercicio() {
   .nota{padding:8px 16px;font-size:8.5px;color:#9ea3b8;border-top:1px solid #f0f0f0;background:#fafafa}
   .footer{text-align:center;margin-top:20px;font-size:8px;color:#bbb;font-family:IBM Plex Mono,Courier New,monospace}
   @media print{
-    body{background:#fff}.page{padding:8px 10px}.card{break-inside:avoid}
+    body{background:#fff}.page{padding:8px 10px 8px 42px}.card{break-inside:avoid}
     .header{background:#1a3a8f !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .logos-area{color:#fff !important}
     .filtro-bar{display:none}
@@ -19593,7 +19600,7 @@ function _rptFlujoIndividual() {
     font-family:IBM Plex Mono,Courier New,monospace;margin:14px 0 6px;font-weight:600;border-bottom:1px solid #ddd;padding-bottom:4px}
   .footer{margin-top:18px;padding-top:10px;border-top:1px solid #ddd;
     display:flex;justify-content:space-between;font-size:7.5px;color:#999;font-family:IBM Plex Mono,Courier New,monospace}
-  @media print{body{background:#fff}.page{padding:10px}
+  @media print{body{background:#fff}.page{padding:10px 10px 10px 42px}
     .header{-webkit-print-color-adjust:exact;print-color-adjust:exact;color:#fff !important}}
 </style></head><body><div class="page">
   <div class="header">
@@ -20249,7 +20256,7 @@ function _generarInformeHTML(fA, fB, ipcInput) {
     const fmtM = v => v==null?'—':(v<0?'(':'')+'$ '+Math.abs(v).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2})+(v<0?')':'');
     const hoy = new Date();
     const ms = ['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SEPTIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'];
-    const html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>body{font-family:Times New Roman,serif;font-size:12pt;margin:2.5cm}p{text-align:justify;margin:8pt 0}b{font-weight:bold}h2{font-size:12pt;font-weight:bold;text-decoration:underline}table{width:100%;border-collapse:collapse;margin:10pt 0}th,td{border:1px solid #999;padding:4pt 8pt}th{background:#eee}</style></head><body>'
+    const html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>body{font-family:Times New Roman,serif;font-size:12pt;margin:2.5cm 2.5cm 2.5cm 3.5cm}p{text-align:justify;margin:8pt 0}b{font-weight:bold}h2{font-size:12pt;font-weight:bold;text-decoration:underline}table{width:100%;border-collapse:collapse;margin:10pt 0}th,td{border:1px solid #999;padding:4pt 8pt}th{background:#eee}</style></head><body>'
       + '<p style="text-align:right"><b>La Rioja, ' + hoy.getDate() + ' de ' + ms[hoy.getMonth()] + ' de ' + hoy.getFullYear() + '</b></p>'
       + '<p><b>AL MINISTRO DE HACIENDA Y FINANZAS PÚBLICAS.</b></p>'
       + '<p><b>CR. FABIAN BLANCO</b></p>'
@@ -26696,6 +26703,10 @@ function _informeEjecutivoRender(emp) {
     .ie-anio-resumen { font-weight: 400; font-size: 6.5pt; opacity: .85; text-transform: none; letter-spacing: 0; }
     @media print {
       body { font-size: 9.5pt; }
+      /* Más margen izquierdo que los demás — pedido explícito: este
+         informe se archiva en expedientes o carpetas físicas y el
+         margen normal puede quedar tapado por broches u ojales. */
+      .ie-body { padding-left: 50px; }
       .ie-portada, .ie-kpi-strip { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       .ie-tabla th, .ie-tr-cat td, .ie-tr-bold td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       h2.ie-h2 { page-break-after: avoid; margin-top: 18px; }
@@ -26913,6 +26924,10 @@ function informeEstadoERProvisorio(empFiltro) {
     @media print {
       .portada, table.t th, .alert-box { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
       .sortbtn { display:none; }
+      /* Más margen izquierdo que los demás — pedido explícito: este
+         informe se archiva en expedientes o carpetas físicas y el
+         margen normal puede quedar tapado por broches u ojales. */
+      .body { padding-left: 46px; }
     }
   `;
 
