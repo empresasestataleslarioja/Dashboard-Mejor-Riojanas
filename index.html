@@ -19295,8 +19295,14 @@ function exportarFlujoExcel() {
         <th>Var. nominal</th>
         <th>Var. real${ipc?' (Fisher)':''}</th>
       </tr></thead>
-      <tbody>${compTableRows}</tbody>
-      <tfoot>${(()=>{
+      <tbody>${compTableRows}${(()=>{
+        // Antes esto era un <tfoot> — pero el navegador repite el <tfoot>
+        // al pie de CADA página impresa cuando la tabla se corta, mostrando
+        // el subtotal/resultado a mitad del cuadro (antes de terminar de
+        // listar los rubros), lo que genera confusión. Van en el <tbody>
+        // para que aparezcan una sola vez, al final real del cuadro — el
+        // <thead> sigue repitiéndose en cada página, que es lo que
+        // corresponde para no perder de vista las columnas.
         const _rubroImpA2 = (fA.rubros||[]).find(r => !r.esTotal && _esImpCredDeb(r.label) && r.actual != null);
         const _rubroImpB2 = (fB.rubros||[]).find(r => !r.esTotal && _esImpCredDeb(r.label) && r.actual != null);
         const { subtotal: subA } = _calcResultadoNeto(ingA, egrADet);
@@ -19342,7 +19348,7 @@ function exportarFlujoExcel() {
         return tfR(`SUBTOTAL INGRESOS − EGRESOS${_sufMetrica}`, subA, subB)
              + impR('IMP. SOBRE CRÉDITO/DÉBITO (1,2%)', impA, impB)
              + tfR(`RESULTADO NETO${_sufMetrica}`, resA, resB);
-      })()}</tfoot>
+      })()}</tbody>
     </table>
   </div>
 
