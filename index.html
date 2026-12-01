@@ -14244,8 +14244,23 @@ function _parsePeriodoFlujoStr(per) {
   if (trimMatch) return { anio, tipo:'trim', num: parseInt(trimMatch[1]) };
   const MESES_MAP = {enero:1,febrero:2,marzo:3,abril:4,mayo:5,junio:6,
                      julio:7,agosto:8,septiembre:9,octubre:10,noviembre:11,diciembre:12};
-  const mesNom = Object.keys(MESES_MAP).find(m => s.includes(m));
-  if (mesNom) return { anio, tipo:'mes', num: MESES_MAP[mesNom] };
+  // Período citado como rango literal de meses ("SEPTIEMBRE-OCTUBRE-
+  // NOVIEMBRE-DICIEMBRE 2026", separado por guiones o comas) — tomar el
+  // PRIMER mes mencionado como inicio del período y la cantidad de meses
+  // distintos como duración (dur). Antes solo se usaba el primer nombre de
+  // mes que apareciera en el objeto MESES_MAP (orden enero→diciembre, no
+  // el orden en el string) como si fuera un único mes de duración 1 —
+  // tratando p.ej. "septiembre-octubre-noviembre-diciembre" como un único
+  // mes "septiembre", lo que rompía en silencio cualquier cálculo de
+  // duración/cierre de ese período (caso real: la alerta de "períodos no
+  // consecutivos" calculaba un desfase de ~3 meses entre dos cuatrimestres
+  // en realidad consecutivos, Sep-Dic/26 y Ene-Abr/27).
+  const mesesHallados = Object.keys(MESES_MAP).filter(m => s.includes(m));
+  if (mesesHallados.length > 1) {
+    const nums = [...new Set(mesesHallados.map(m => MESES_MAP[m]))].sort((a,b) => a-b);
+    return { anio, tipo:'mes', num: nums[0], dur: nums[nums.length-1] - nums[0] + 1 };
+  }
+  if (mesesHallados.length === 1) return { anio, tipo:'mes', num: MESES_MAP[mesesHallados[0]] };
   return { anio, tipo:'anio', num: 1 };
 }
 function _absInicioPeriodo(p) {
@@ -17538,14 +17553,14 @@ function buildComparacionFlujos() {
     const duracion = { cuat:4, trim:3, mes:1, anio:12 };
     const absA = _absInicioPeriodo(a), absB = _absInicioPeriodo(b);
     const distancia = absA - absB;
-    const durB = duracion[b.tipo] || 4;
+    const durB = b.dur || duracion[b.tipo] || 4;
     const gap = distancia - durB;
     return Math.max(0, gap);
   };
   const gapMeses = _diffMesesFlujo(fA.periodo, fB.periodo);
   const durEsperada = (() => {
     const p = _parsePeriodoFlujoStr(fA.periodo);
-    return p ? { cuat:4, trim:3, mes:1, anio:12 }[p.tipo] || 4 : 4;
+    return p ? (p.dur || { cuat:4, trim:3, mes:1, anio:12 }[p.tipo] || 4) : 4;
   })();
   // Mostrar / ocultar advertencia de gap
   let alertaGapEl = document.getElementById('flujo-alerta-gap');
@@ -18612,7 +18627,7 @@ function _ipcAcumEntrePeriodosDetalle(pA, pB) {
     const pp = _parsePeriodoFlujoStr(p);
     if (pp) {
       const inicioAbs = _absInicioPeriodo(pp);
-      const dur = DUR_TIPO[pp.tipo] || 4;
+      const dur = pp.dur || DUR_TIPO[pp.tipo] || 4;
       const cierreAbs = inicioAbs + dur - 1;
       return { anio: Math.floor((cierreAbs - 1) / 12), mes: ((cierreAbs - 1) % 12) + 1 };
     }
@@ -30740,8 +30755,12 @@ const INFL = {
 const AÑOS_IPC_EDITABLES = [2026, 2027, 2028];
 
 // Calcular anual e IPC derivados a partir de mensual (para 2025 en
-// adelante — los años editables incluidos)
-(function computeDerivedInfl() {
+// adelante — los años editables incluidos). Nombrada (no IIFE) para
+// poder volver a correrla después de restaurar INFL.mensual desde
+// localStorage/Sheets en el arranque — si no, anual/ipc quedan
+// calculados con los valores de ESTE momento (antes de la restauración)
+// y no reflejan lo que termina mostrando INFL.mensual.
+function _recalcularInflDerivada() {
   [2025, ...AÑOS_IPC_EDITABLES].forEach(yr => {
     const meses = INFL.mensual[yr] || [];
     const validos = meses.filter(v => v != null);
@@ -30753,7 +30772,8 @@ const AÑOS_IPC_EDITABLES = [2026, 2027, 2028];
     const ipcBase = INFL.ipc[yr - 1];
     if (ipcBase) INFL.ipc[yr] = parseFloat((ipcBase * (1 + acum)).toFixed(0));
   });
-})();
+}
+_recalcularInflDerivada();
 // Acumulado inflacionario dinámico: entre el primer y último año con datos de IPC
 const _inflFirstY = Math.min(...Object.keys(INFL.ipc).map(Number).filter(y=>INFL.ipc[y]));
 const _inflLastY  = Math.max(...Object.keys(INFL.ipc).map(Number).filter(y=>INFL.ipc[y]));
@@ -51292,16 +51312,33 @@ function loadDataFromLocalCache() {
     if (cached._flujos_config) DATA.flujos_config = cached._flujos_config;
 
     // Restaurar datos de inflación (años editables) actualizados manualmente
+    // desde este navegador — caso real: INFL.mensual[2027] se actualizó en
+    // el código (ene-abr/2027 vía REM-BCRA), pero localStorage todavía
+    // tenía guardado un array viejo y más corto (solo enero, cargado a mano
+    // antes de esa actualización); sobreescribir directo con ese array
+    // viejo volvía a truncar a 1 mes el acumulado ya completo. Se mergea
+    // mes a mes en vez de reemplazar entero: localStorage gana donde tiene
+    // dato, el valor ya cargado en el código se conserva en los meses que
+    // localStorage no cubre.
+    let _inflRestaurada = false;
     AÑOS_IPC_EDITABLES.forEach(anio => {
       try {
         const inflRaw = localStorage.getItem('lr_infl_' + anio);
         if (inflRaw) {
           const inflData = JSON.parse(inflRaw);
-          if (Array.isArray(inflData.mensual)) INFL.mensual[anio] = inflData.mensual;
-          if (inflData.anual != null) INFL.anual[anio] = inflData.anual;
+          if (Array.isArray(inflData.mensual)) {
+            const base = INFL.mensual[anio] || [];
+            const len = Math.max(base.length, inflData.mensual.length);
+            INFL.mensual[anio] = Array.from({ length: len }, (_, i) =>
+              inflData.mensual[i] != null ? inflData.mensual[i] : (base[i] ?? null));
+            _inflRestaurada = true;
+          }
         }
       } catch(e) {}
     });
+    // Recalcular anual/ipc derivados con el mensual ya mergeado — si no,
+    // quedarían con los valores calculados ANTES de esta restauración.
+    if (_inflRestaurada && typeof _recalcularInflDerivada === 'function') _recalcularInflDerivada();
 
     // Restaurar overrides de tipo de gráfico
     if (cached._chartTypeOverrides && typeof cached._chartTypeOverrides === 'object') {
