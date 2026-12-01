@@ -14580,6 +14580,15 @@ function _poblarSelectoresFlujos() {
   // barra, que puede estar en "Todas").
   const claveAPrevia = document.getElementById('sel-flujo-a')?.value;
   const fAPrevio = claveAPrevia ? DATA.flujos[claveAPrevia] : null;
+  // Para acotar "Período anterior" (B) a períodos estrictamente anteriores
+  // al elegido en "Período actual" (A) — pedido explícito: no tiene
+  // sentido elegir como "anterior" un período que en realidad es
+  // posterior al actual. Si el período de A no se puede parsear (formato
+  // no estándar), absAPrevio queda null y no se aplica la restricción
+  // (evita bloquear por error un período legítimo que la función de
+  // parseo no reconoce).
+  const pAPrevio = fAPrevio ? _parsePeriodoFlujoStr(fAPrevio.periodo) : null;
+  const absAPrevio = pAPrevio ? _absInicioPeriodo(pAPrevio) : null;
   ['sel-flujo-a','sel-flujo-b'].forEach(id => {
     const sel = document.getElementById(id);
     if (!sel) return;
@@ -14598,13 +14607,22 @@ function _poblarSelectoresFlujos() {
     // flujo (quedó así de una elección previa de A), se deselecciona
     // (ningún <option> queda "selected", el <select> vuelve a "—
     // Seleccionar —") en vez de dejarlo fijado en una opción disabled.
+    // Mismo criterio para un período de B posterior (o igual) al de A.
     sel.innerHTML = '<option value="">— Seleccionar —</option>' +
       ordenados.map(f => {
         const ipcTag = f.ipc ? ' · IPC ' + f.ipc + '%' : '';
         const esElActual = id === 'sel-flujo-b' && fAPrevio && f.clave === fAPrevio.clave;
-        const seleccionado = f.clave === cur && !esElActual;
-        return `<option value="${f.clave}"${seleccionado?' selected':''}${esElActual?' disabled':''}>` +
-          `${f.empresa} · ${f.periodo} · ${f.tipo}${ipcTag}${esElActual?' (= período actual)':''}</option>`;
+        let esPosterior = false;
+        if (id === 'sel-flujo-b' && !esElActual && absAPrevio != null) {
+          const pF = _parsePeriodoFlujoStr(f.periodo);
+          const absF = pF ? _absInicioPeriodo(pF) : null;
+          if (absF != null && absF >= absAPrevio) esPosterior = true;
+        }
+        const deshabilitado = esElActual || esPosterior;
+        const seleccionado = f.clave === cur && !deshabilitado;
+        const motivo = esElActual ? ' (= período actual)' : esPosterior ? ' (posterior al período actual)' : '';
+        return `<option value="${f.clave}"${seleccionado?' selected':''}${deshabilitado?' disabled':''}>` +
+          `${f.empresa} · ${f.periodo} · ${f.tipo}${ipcTag}${motivo}</option>`;
       }).join('');
   });
 
