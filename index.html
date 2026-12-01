@@ -3468,6 +3468,7 @@ self.onmessage = async (e) => {
                style="color:var(--acc);text-decoration:none">indec.gob.ar → Precios → IPC</a>
             · Para meses sin dato de INDEC todavía, cargar la proyección REM-BCRA.
           </div>
+          <div id="infl-resumen-anios" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px"></div>
           <div id="infl-meses-estado" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px"></div>
           <div id="infl-acum-rem" style="font-size:9.5px;margin-bottom:14px"></div>
           <div style="display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap">
@@ -30972,6 +30973,30 @@ function _renderInflMesesEstado() {
   }
   const anio = _inflAnioElegido();
   if (selAnio) selAnio.value = String(anio);
+
+  // Resumen de TODOS los años editables, no solo el elegido en el
+  // selector — pedido explícito: ver de un vistazo el IPC acumulado de
+  // cada año hasta el último mes cargado (INDEC o proyección REM-BCRA).
+  const elResumen = document.getElementById('infl-resumen-anios');
+  if (elResumen) {
+    elResumen.innerHTML = AÑOS_IPC_EDITABLES.map(y => {
+      const datosY = INFL.mensual[y] || [];
+      const pubY = datosY.filter(v => v != null).length;
+      const acumY = INFL.anual[y];
+      const completo = pubY >= 12;
+      const activo = y === anio;
+      const valTxt = acumY != null ? acumY.toFixed(2) + '%' : '—';
+      const color = pubY === 0 ? 'var(--dim)' : completo ? '#47ffb4' : '#f5c842';
+      return `<div onclick="document.getElementById('infl-nuevo-anio').value='${y}';_renderInflMesesEstado()"
+        title="${y}: acumulado hasta el último mes cargado (${pubY}/12)"
+        style="padding:5px 10px;border-radius:4px;cursor:pointer;font-family:var(--mono);
+               background:${activo ? 'rgba(71,232,255,.12)' : 'var(--s3)'};
+               border:1px solid ${activo ? '#47e8ff88' : 'var(--bd2)'}">
+        <div style="font-size:8px;color:var(--dim)">${y} · ${pubY}/12 meses</div>
+        <div style="font-size:11px;font-weight:700;color:${color}">${valTxt}</div>
+      </div>`;
+    }).join('');
+  }
   const datos = INFL.mensual[anio] || [];
   const publicados = datos.filter(v => v != null).length;
   if (est) est.textContent = `${anio}: ${publicados}/12 meses publicados`;
