@@ -14303,6 +14303,53 @@ function _abreviarPeriodoFlujo(periodoStr) {
   return 'Ej/' + yy;
 }
 
+// Convierte un número entero (0 a 999.999.999) a su escritura en letras,
+// en español y mayúsculas — para completar automáticamente "PESOS
+// {{MONTO_LETRAS}} {{MONTO_CENTAVOS}}/100" en el informe Word, sin dejar
+// el placeholder "[COMPLETAR MONTO EN LETRAS]" a cargo del usuario.
+const _NUM_UNI = ['', 'UNO', 'DOS', 'TRES', 'CUATRO', 'CINCO', 'SEIS', 'SIETE', 'OCHO', 'NUEVE',
+  'DIEZ', 'ONCE', 'DOCE', 'TRECE', 'CATORCE', 'QUINCE', 'DIECISÉIS', 'DIECISIETE', 'DIECIOCHO', 'DIECINUEVE',
+  'VEINTE', 'VEINTIUNO', 'VEINTIDÓS', 'VEINTITRÉS', 'VEINTICUATRO', 'VEINTICINCO', 'VEINTISÉIS', 'VEINTISIETE', 'VEINTIOCHO', 'VEINTINUEVE'];
+const _NUM_DEC = ['', '', 'VEINTE', 'TREINTA', 'CUARENTA', 'CINCUENTA', 'SESENTA', 'SETENTA', 'OCHENTA', 'NOVENTA'];
+const _NUM_CEN = ['', 'CIENTO', 'DOSCIENTOS', 'TRESCIENTOS', 'CUATROCIENTOS', 'QUINIENTOS', 'SEISCIENTOS', 'SETECIENTOS', 'OCHOCIENTOS', 'NOVECIENTOS'];
+function _tresDigitosALetras(num) {
+  if (num === 0) return '';
+  if (num === 100) return 'CIEN';
+  const c = Math.floor(num / 100);
+  const resto = num % 100;
+  let s = c ? _NUM_CEN[c] : '';
+  if (resto) {
+    if (s) s += ' ';
+    s += resto < 30 ? _NUM_UNI[resto] : _NUM_DEC[Math.floor(resto / 10)] + (resto % 10 ? ' Y ' + _NUM_UNI[resto % 10] : '');
+  }
+  return s;
+}
+// "UNO"/"VEINTIUNO" se apocopan a "UN"/"VEINTIÚN" cuando preceden a "MIL"
+// o "MILLONES" (ej. 21.000 = "VEINTIÚN MIL", no "VEINTIUNO MIL") — no se
+// aplica al último grupo (las unidades sueltas), que sí se escriben
+// completas ("...MIL UNO").
+function _apocopeUno(s) {
+  if (s.endsWith('VEINTIUNO')) return s.slice(0, -3) + 'ÚN';
+  if (s === 'UNO' || s.endsWith(' UNO')) return s.slice(0, -1);
+  return s;
+}
+function _numeroALetras(n) {
+  n = Math.round(Math.abs(n));
+  if (n === 0) return 'CERO';
+  // Fuera del rango esperado para un monto de asistencia financiera —
+  // degradar con gracia al número en vez de romper el informe.
+  if (n > 999999999) return n.toLocaleString('es-AR');
+  const millones = Math.floor(n / 1000000);
+  const resto1 = n % 1000000;
+  const miles = Math.floor(resto1 / 1000);
+  const unidades = resto1 % 1000;
+  const partes = [];
+  if (millones) partes.push(millones === 1 ? 'UN MILLÓN' : _apocopeUno(_tresDigitosALetras(millones)) + ' MILLONES');
+  if (miles) partes.push(miles === 1 ? 'MIL' : _apocopeUno(_tresDigitosALetras(miles)) + ' MIL');
+  if (unidades) partes.push(_tresDigitosALetras(unidades));
+  return partes.join(' ');
+}
+
 // Variación nominal (abs-abs) entre un par de rubros emparejados de un
 // comparativo de flujos — null si falta alguno de los dos valores o si B
 // es 0 (no se puede calcular %). Compartida entre buildComparacionFlujos
@@ -20054,17 +20101,24 @@ async function generarInformeFlujo() {
     const montoSolicitado = necARaw != null
       ? '$ ' + Math.abs(necARaw).toLocaleString('es-AR', {minimumFractionDigits:2,maximumFractionDigits:2})
       : '[COMPLETAR MONTO]';
+    // Misma base de redondeo (centavos totales) para la parte entera en
+    // letras y los centavos en dígitos, para que "PESOS {{MONTO_LETRAS}}
+    // {{MONTO_CENTAVOS}}/100" sea siempre consistente con $ {{MONTO_SOLICITADO}}.
+    const _montoCentavosTotales = necARaw != null ? Math.round(Math.abs(necARaw) * 100) : 0;
     const montoCentavos = necARaw != null
-      ? String(Math.round(Math.abs(necARaw) * 100) % 100).padStart(2, '0')
+      ? String(_montoCentavosTotales % 100).padStart(2, '0')
       : '00';
+    const montoLetras = necARaw != null
+      ? _numeroALetras(Math.floor(_montoCentavosTotales / 100))
+      : '[COMPLETAR MONTO EN LETRAS]';
 
     const reemplazos = {
       '{{FECHA}}':           'LA RIOJA, ' + fecha,
       '{{REFERENCIA}}':      'Nota: ' + fA.empresa + ' ' + new Date().toLocaleDateString('es-AR'),
-      '{{DESTINATARIO}}':    'Cr. Fabián Blanco',
+      '{{DESTINATARIO}}':    'CR. FABIAN BLANCO',
       '{{EMPRESA}}':         fA.empresa,
       '{{FECHA_NOTA}}':      '[FECHA NOTA EMPRESA]',
-      '{{MONTO_LETRAS}}':    '[COMPLETAR MONTO EN LETRAS]',
+      '{{MONTO_LETRAS}}':    montoLetras,
       '{{TAG_METRICA}}':     _tagMetricaTexto,
       '{{VAR_INGRESOS}}':    varIng!=null?(varIng>0?'incremento':'reducción')+' del '+fmtPa(varIng):'[COMPLETAR VARIACIÓN]',
       '{{COMPARE_INGRESOS}}':fB?((fB.periodo)+': '+_compareConTotal(ingB,ingBRaw)+'; '+fA.periodo+': '+_compareConTotal(ingA,ingARaw)):'[COMPLETAR]',
@@ -20185,7 +20239,7 @@ function _generarInformeHTML(fA, fB, ipcInput) {
     const html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>body{font-family:Times New Roman,serif;font-size:12pt;margin:2.5cm}p{text-align:justify;margin:8pt 0}b{font-weight:bold}h2{font-size:12pt;font-weight:bold;text-decoration:underline}table{width:100%;border-collapse:collapse;margin:10pt 0}th,td{border:1px solid #999;padding:4pt 8pt}th{background:#eee}</style></head><body>'
       + '<p style="text-align:right"><b>La Rioja, ' + hoy.getDate() + ' de ' + ms[hoy.getMonth()] + ' de ' + hoy.getFullYear() + '</b></p>'
       + '<p><b>AL MINISTRO DE HACIENDA Y FINANZAS PÚBLICAS.</b></p>'
-      + '<p><b>Cr. Fabián Blanco</b></p>'
+      + '<p><b>CR. FABIAN BLANCO</b></p>'
       + '<p>Atento a nota presentada por la empresa <b>' + fA.empresa + '</b>, se solicita <b>' + fmtM(necA) + '</b>.</p>'
       + '<h2>ANÁLISIS DE INGRESOS:</h2><p>[COMPLETAR]</p>'
       + '<h2>ANÁLISIS DE EGRESOS:</h2><p>[COMPLETAR]</p>'
