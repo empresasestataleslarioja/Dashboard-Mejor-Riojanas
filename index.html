@@ -15425,29 +15425,26 @@ function _flujoIngOperativo(f) {
 }
 
 // Histórico de cobertura (ingresos operativos/egresos, mismo cálculo que
-// covA/covB en generarInformeFlujo) de TODOS los flujos cargados
-// PREVIAMENTE para la MISMA empresa que fA (cualquier período anterior
-// al analizado, sin importar el tipo) — pedido explícito: depende de la
+// covA/covB en generarInformeFlujo) de TODOS los flujos cargados para la
+// MISMA empresa que fA (toda la serie, sin importar si son anteriores o
+// posteriores al período analizado) — pedido explícito: depende de la
 // empresa y del flujo que se esté analizando, no de una lista fija de
-// valores. Ordenado cronológicamente; omite los períodos sin datos
-// suficientes para calcular el coeficiente.
+// valores, y tiene que incluir todos los períodos cargados, no solo los
+// estrictamente anteriores. Ordenado cronológicamente; omite los
+// períodos sin datos suficientes para calcular el coeficiente.
 function _historicoCoberturaFlujo(fA) {
   if (!fA) return [];
   const empCanon = _nombreCanonicoFlujo(fA.empresa);
-  const pA = _parsePeriodoFlujoStr(fA.periodo);
-  const absA = pA ? _absInicioPeriodo(pA) : null;
   return Object.values(DATA.flujos || {})
-    .filter(f => f && f !== fA && _nombreCanonicoFlujo(f.empresa) === empCanon)
+    .filter(f => f && _nombreCanonicoFlujo(f.empresa) === empCanon)
     .map(f => {
       const p = _parsePeriodoFlujoStr(f.periodo);
       if (!p) return null;
-      const abs = _absInicioPeriodo(p);
-      if (absA != null && abs >= absA) return null; // solo períodos anteriores al analizado
       const ingOp = _flujoIngOperativo(f);
       const egr = _flujoEgrDetTotal(f);
       const pct = (ingOp != null && egr) ? ingOp / Math.abs(egr) * 100 : null;
       if (pct == null) return null;
-      return { periodoAbr: _abreviarPeriodoFlujo(f.periodo), abs, pct, anio: p.anio, manual: false };
+      return { periodoAbr: _abreviarPeriodoFlujo(f.periodo), abs: _absInicioPeriodo(p), pct, anio: p.anio, manual: false };
     })
     .filter(Boolean)
     .sort((a, b) => a.abs - b.abs);
@@ -15473,14 +15470,15 @@ function _setHistCoberturaManual(empresaCanonica, lista) {
 
 // Histórico combinado (flujos cargados + carga manual) para el cuadro
 // "Coeficientes (ventas/gastos)" del Informe Word — ordenado
-// cronológicamente, excluyendo períodos en o después del analizado.
+// cronológicamente. Pedido explícito: mostrar TODOS los períodos
+// disponibles para la empresa (incluido el analizado), no solo los
+// estrictamente anteriores — el cuadro refleja la serie histórica
+// completa de "Histórico cobertura", no un subconjunto.
 function _historicoCoberturaCombinado(fA) {
   if (!fA) return [];
   const empCanon = _nombreCanonicoFlujo(fA.empresa);
-  const pA = _parsePeriodoFlujoStr(fA.periodo);
-  const absA = pA ? _absInicioPeriodo(pA) : null;
   const auto = _historicoCoberturaFlujo(fA);
-  const manual = _getHistCoberturaManual(empCanon).filter(r => absA == null || r.abs < absA);
+  const manual = _getHistCoberturaManual(empCanon);
   return [...auto, ...manual].sort((a, b) => a.abs - b.abs);
 }
 
