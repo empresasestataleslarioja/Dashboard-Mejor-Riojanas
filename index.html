@@ -5539,6 +5539,8 @@ self.onmessage = async (e) => {
 • Flujos proyectados consecutivos: IPC proyectado acumulado de los meses del período actual (ej: sep-dic = inflación proyectada de esos 4 meses).
 Se calcula automáticamente desde tabla INDEC+REM cuando el flujo tiene meses y año registrados.">IPC acumulado % <span style="color:var(--y21)">ℹ</span></label>
           <input id="comp-flujo-ipc" type="number" step="0.1" placeholder="auto"
+            oninput="delete this.dataset.auto"
+            title="Si lo dejás vacío, se calcula automáticamente al comparar — escribir acá un valor lo deja fijo hasta que lo borres"
             style="width:75px;padding:5px 9px;background:var(--s2);border:1px solid var(--bd2);
             color:var(--text);font-family:var(--mono);font-size:9px;border-radius:4px;outline:none">
           <div id="comp-flujo-ipc-src" style="font-size:7.5px;font-family:var(--mono);color:var(--dim);max-width:160px;line-height:1.4"></div>
@@ -14570,6 +14572,20 @@ function _limpiarPanelesComparacion() {
     const el = document.getElementById(id);
     if (el) el.innerHTML = '';
   });
+  // Pedido explícito: al cambiar el período actual o el anterior, si el
+  // valor que está en "IPC acumulado %" lo puso el autocálculo (no lo
+  // tipeó la persona), limpiarlo para que la próxima comparación lo
+  // recalcule de cero — caso real: quedaba pegado un acumulado de un solo
+  // mes (de cuando el período actual todavía no tenía todos los meses
+  // cargados) y, al completarse después los meses que faltaban, seguía
+  // mostrando ese mismo número viejo porque buildComparacionFlujos()
+  // trata cualquier valor ya presente en el campo como ingresado a mano
+  // y nunca lo vuelve a calcular.
+  const ipcEl = document.getElementById('comp-flujo-ipc');
+  if (ipcEl && ipcEl.dataset.auto === '1') {
+    ipcEl.value = '';
+    delete ipcEl.dataset.auto;
+  }
 }
 
 function _poblarSelectoresFlujos() {
@@ -14647,11 +14663,14 @@ function _poblarSelectoresFlujos() {
   if (selA) {
     if (selA._ipcListenerFn) selA.removeEventListener('change', selA._ipcListenerFn);
     selA._ipcListenerFn = function() {
-      const f = DATA.flujos[this.value];
-      const ipcEl = document.getElementById('comp-flujo-ipc');
-      if (f?.ipc && ipcEl && (!ipcEl.value || parseFloat(ipcEl.value) === 0)) {
-        ipcEl.value = f.ipc;
-      }
+      // Antes pre-cargaba acá mismo el IPC guardado en el flujo (f.ipc) en
+      // cuanto cambiaba el período actual, antes incluso de poder tocar
+      // "Comparar períodos" — ese valor crudo puede ser viejo/parcial (caso
+      // real: un flujo con f.ipc=1.7, guardado cuando el año todavía solo
+      // tenía un mes cargado) y, al quedar ya en el campo, buildComparacionFlujos()
+      // lo trataba como ingresado a mano y nunca corría su propio cálculo
+      // (completo > guardado > parcial) — se saca de acá: ese cálculo ya lo
+      // hace buildComparacionFlujos() con mejor criterio al comparar.
       _poblarSelectoresFlujos();
       _limpiarPanelesComparacion();
     };
@@ -17474,6 +17493,7 @@ function buildComparacionFlujos() {
     const ipcEl = document.getElementById('comp-flujo-ipc');
     if (ipcEl) {
       ipcEl.value = ipc;
+      ipcEl.dataset.auto = '1'; // lo puso el autocálculo, no la persona — ver _limpiarPanelesComparacion
       const origen = ipcCompletoAuto != null && ipcCompletoAuto === ipcDeStrings ? 'INDEC+REM · calculado entre períodos'
                    : ipcCompletoAuto != null ? 'INDEC+REM · meses ' + (fA_prev.meses||[]).join('/') + ' ' + _añoA + ' (período actual)'
                    : ipcGuardado != null ? 'guardado en el flujo (cuatrimestre completo)' + (huboAutoIncompleto ? ` — el cálculo automático está incompleto (${detalleIncompleto})` : '')
