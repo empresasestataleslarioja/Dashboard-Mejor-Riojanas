@@ -17426,25 +17426,43 @@ function buildComparacionFlujos() {
   // Fuente 2: meses y año explícitos del flujo A — respaldo cuando no se
   // puede resolver el período de alguno de los dos (string no parseable).
   const ipcDeMeses = (fA_prev?.meses?.length && _añoA) ? calcularIPCFlujo(fA_prev.meses, _añoA) : null;
-  // Fuente 3: IPC guardado en el flujo A cuando fue importado
-  const ipcAuto = ipcDeStrings ?? ipcDeMeses ?? null;
-  const ipc = ipcInput > 0 ? ipcInput : (ipcAuto ?? fA_prev?.ipc ?? 0);
-  // Pedido explícito: cuando el acumulado "entre períodos" se corta antes
-  // de llegar al cierre del período actual (faltan meses por cargar en
-  // INFL.mensual — ej. un año recién habilitado para carga REM), avisarlo
-  // en vez de mostrar el parcial como si fuera el definitivo.
-  const ipcParcial = ipcDetalle && ipcDetalle.valor != null && !ipcDetalle.completo;
-  const avisoParcial = ipcParcial
-    ? ` — ⚠ parcial: ${ipcDetalle.mesesCubiertos}/${ipcDetalle.mesesEsperados} meses cargados, falta completar`
-    : '';
+  const _mesesCubiertosDeMeses = (fA_prev?.meses?.length && _añoA)
+    ? fA_prev.meses.filter(m => (INFL.mensual[_añoA]||[])[_MESES_IDX_IPC[(m||'').toUpperCase()]] != null).length
+    : 0;
+  const ipcDeMesesCompleto = ipcDeMeses != null && fA_prev?.meses?.length && _mesesCubiertosDeMeses >= fA_prev.meses.length;
+  // Pedido explícito: proyectar la inflación del período actual completo
+  // (el cuatrimestre entero) para aplicarla sobre el período anterior —
+  // si el cálculo automático entre períodos/meses da INCOMPLETO (faltan
+  // meses por cargar en INFL.mensual, ej. un año recién habilitado para
+  // REM), no reemplazar por ese parcial el IPC del cuatrimestre completo
+  // ya guardado en el flujo (fA_prev.ipc, cargado al crear/importar el
+  // flujo) — priorizarlo a él en ese caso, y dejar el parcial solo como
+  // último recurso si tampoco hay IPC guardado.
+  const ipcCompletoAuto = (ipcDetalle?.completo ? ipcDeStrings : null) ?? (ipcDeMesesCompleto ? ipcDeMeses : null);
+  const ipcParcialAuto  = ipcDeStrings ?? ipcDeMeses ?? null;
+  const ipcGuardado = fA_prev?.ipc || null;
+  const ipcAuto = ipcCompletoAuto ?? ipcGuardado ?? ipcParcialAuto;
+  const ipc = ipcInput > 0 ? ipcInput : (ipcAuto ?? 0);
+  // Hubo un cálculo automático pero no cubre el período completo (faltan
+  // meses por cargar en INFL.mensual) — se informa siempre que pase,
+  // tanto si se terminó usando igual (sin IPC guardado de respaldo, caso
+  // "último recurso") como si se descartó a favor de ipcGuardado.
+  const huboAutoIncompleto = ipcCompletoAuto == null && ipcParcialAuto != null;
+  const mesesEsperadosParcial = ipcDetalle && !ipcDetalle.completo ? ipcDetalle.mesesEsperados : (fA_prev?.meses?.length || 0);
+  const mesesCubiertosParcial = ipcDetalle && !ipcDetalle.completo ? ipcDetalle.mesesCubiertos : _mesesCubiertosDeMeses;
+  const detalleIncompleto = `${mesesCubiertosParcial}/${mesesEsperadosParcial} meses cargados`;
+  // "Parcial" en sentido estricto: se usó igual el cálculo incompleto
+  // porque tampoco había IPC guardado en el flujo para respaldarlo.
+  const ipcParcial = huboAutoIncompleto && ipcGuardado == null;
   // Actualizar el input con el valor calculado y mostrar origen
   if (ipc > 0 && ipcInput === 0) {
     const ipcEl = document.getElementById('comp-flujo-ipc');
     if (ipcEl) {
       ipcEl.value = ipc;
-      const origen = ipcDeStrings != null ? 'INDEC+REM · calculado entre períodos' + avisoParcial
-                   : ipcDeMeses != null ? 'INDEC+REM · meses ' + (fA_prev.meses||[]).join('/') + ' ' + _añoA + ' (período actual)'
-                   : 'guardado en el flujo';
+      const origen = ipcCompletoAuto != null && ipcCompletoAuto === ipcDeStrings ? 'INDEC+REM · calculado entre períodos'
+                   : ipcCompletoAuto != null ? 'INDEC+REM · meses ' + (fA_prev.meses||[]).join('/') + ' ' + _añoA + ' (período actual)'
+                   : ipcGuardado != null ? 'guardado en el flujo (cuatrimestre completo)' + (huboAutoIncompleto ? ` — el cálculo automático está incompleto (${detalleIncompleto})` : '')
+                   : 'INDEC+REM — ⚠ parcial: ' + detalleIncompleto + ', falta completar';
       ipcEl.title = 'IPC auto: ' + origen;
     }
   }
@@ -17452,11 +17470,12 @@ function buildComparacionFlujos() {
   const ipcSrcEl = document.getElementById('comp-flujo-ipc-src');
   if (ipcSrcEl) {
     ipcSrcEl.textContent = ipc > 0
-      ? (ipcDeStrings != null ? (ipcParcial ? '⚠ Entre períodos — INDEC+REM' + avisoParcial : '✓ Entre períodos — INDEC+REM')
-       : ipcDeMeses != null ? '✓ ' + (fA_prev.meses||[]).join('/') + ' ' + _añoA + ' · período actual — INDEC+REM'
-       : '— Guardado en flujo (sin meses/año)')
+      ? (ipcCompletoAuto != null && ipcCompletoAuto === ipcDeStrings ? '✓ Entre períodos — INDEC+REM'
+       : ipcCompletoAuto != null ? '✓ ' + (fA_prev.meses||[]).join('/') + ' ' + _añoA + ' · período actual — INDEC+REM'
+       : ipcGuardado != null ? '✓ Guardado en flujo (cuatrimestre completo)' + (huboAutoIncompleto ? ' · automático incompleto: ' + detalleIncompleto : '')
+       : '⚠ Entre períodos — INDEC+REM — parcial: ' + detalleIncompleto + ', falta completar')
       : '';
-    ipcSrcEl.style.color = ipcParcial ? '#ff8c47' : (ipcDeStrings != null || ipcDeMeses != null ? 'var(--pos)' : 'var(--dim)');
+    ipcSrcEl.style.color = ipcParcial ? '#ff8c47' : (ipcCompletoAuto != null || ipcGuardado != null ? 'var(--pos)' : 'var(--dim)');
   }
   const wrap   = document.getElementById('flujo-comp-wrap');
 
