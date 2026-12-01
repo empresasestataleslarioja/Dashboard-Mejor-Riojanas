@@ -3458,7 +3458,7 @@ self.onmessage = async (e) => {
       <!-- ── Actualización mensual IPC ───────────────────────── -->
       <div class="rowfull card" id="card-infl-update">
         <div class="card-hd">
-          <span class="card-hd-title">📅 Actualización mensual IPC 2026 — INDEC</span>
+          <span class="card-hd-title">📅 Actualización mensual IPC — INDEC / REM-BCRA</span>
           <span class="card-hd-unit" id="infl-update-estado"></span>
         </div>
         <div style="padding:12px 16px">
@@ -3466,9 +3466,15 @@ self.onmessage = async (e) => {
             INDEC publica el IPC mensual los días 10-15 de cada mes. Fuente oficial:
             <a href="https://www.indec.gob.ar/indec/web/Nivel4-Tema-3-5-31" target="_blank"
                style="color:var(--acc);text-decoration:none">indec.gob.ar → Precios → IPC</a>
+            · Para meses sin dato de INDEC todavía, cargar la proyección REM-BCRA.
           </div>
           <div id="infl-meses-estado" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px"></div>
           <div style="display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap">
+            <div>
+              <div style="font-size:8px;color:var(--dim);margin-bottom:3px;font-family:var(--mono)">AÑO</div>
+              <select id="infl-nuevo-anio" onchange="_renderInflMesesEstado()" style="background:var(--s3);border:1px solid var(--bd2);color:var(--text);font-family:var(--mono);font-size:9.5px;padding:4px 8px;border-radius:3px;outline:none">
+              </select>
+            </div>
             <div>
               <div style="font-size:8px;color:var(--dim);margin-bottom:3px;font-family:var(--mono)">MES</div>
               <select id="infl-nuevo-mes" style="background:var(--s3);border:1px solid var(--bd2);color:var(--text);font-family:var(--mono);font-size:9.5px;padding:4px 8px;border-radius:3px;outline:none">
@@ -6680,7 +6686,7 @@ const DATA = {
 //  STATE
 // ═══════════════════════════════════════════════════════════
 let activeYears = [2021,2022,2023,2024]; // se reemplaza por DATA.years en arrancar()
-const YC = {2020:'#94a3b8',2021:'#b8a000',2022:'#47e8ff',2023:'#ff8c47',2024:'#c447ff',2025:'#47ffb4',2026:'#ff47c4'};
+const YC = {2020:'#94a3b8',2021:'#b8a000',2022:'#47e8ff',2023:'#ff8c47',2024:'#c447ff',2025:'#47ffb4',2026:'#ff47c4',2027:'#8c6aff',2028:'#ff8ca0'};
 const YCa = y => YC[y]+'cc';
 const charts = {};
 // Cuando un reporte imprimible necesita forzar un rebuild de gráficos justo
@@ -30629,11 +30635,11 @@ function rebuildActive() {
 //  INFLATION DATA (fuente: INDEC IPC General Nacional)
 // ═══════════════════════════════════════════════════════════
 const INFL = {
-  // Inflación anual IPC INDEC. 2025: acumulado estimado. 2026: se calcula en tiempo real desde mensual.
-  anual: {2020:36.1, 2021:50.9, 2022:94.8, 2023:211.4, 2024:117.8, 2025:null, 2026:null},
-  // IPC base Dic2016=100. 2025/2026: estimado con datos mensual disponibles.
-  ipc:   {2020:487, 2021:734, 2022:1428, 2023:4434, 2024:9656, 2025:null, 2026:null},
-  // IPC mensual (fuente INDEC). 2026: se actualiza mes a mes — agregar nuevos valores al final.
+  // Inflación anual IPC INDEC. 2025: acumulado estimado. 2026+: se calcula en tiempo real desde mensual.
+  anual: {2020:36.1, 2021:50.9, 2022:94.8, 2023:211.4, 2024:117.8, 2025:null, 2026:null, 2027:null, 2028:null},
+  // IPC base Dic2016=100. 2025+: estimado con datos mensual disponibles.
+  ipc:   {2020:487, 2021:734, 2022:1428, 2023:4434, 2024:9656, 2025:null, 2026:null, 2027:null, 2028:null},
+  // IPC mensual (fuente INDEC). 2026+: se actualiza mes a mes — agregar nuevos valores al final.
   mensual: {
     2020:[2.4,2.0,3.3,2.7,2.8,2.7,2.2,2.7,2.8,3.8,3.2,4.0],
     2021:[4.0,3.6,4.8,4.1,3.3,3.2,3.0,2.5,3.5,3.5,2.5,3.8],
@@ -30644,6 +30650,10 @@ const INFL = {
     2025:[2.2,2.4,3.7,3.0,1.5,1.6,2.0,1.9,2.1,2.2,2.5,2.8],
     // 2026: ene–oct INDEC oficial · nov–dic: REM BCRA oct/2026 (encuesta 28-30/10, publicada nov/2026)
     2026:[2.9,2.9,3.4,2.6,2.1,1.9,2.1,1.7,1.9,2.2,1.7,1.8],
+    // 2027/2028: sin datos todavía — se completan mes a mes desde el panel
+    // "Actualización mensual IPC" (informe REM-BCRA hasta que INDEC publique el dato real).
+    2027:[],
+    2028:[],
   },
   // A partir de qué mes (índice 0=enero) de cada año el valor de
   // INFL.mensual es una proyección REM-BCRA (no dato real de INDEC
@@ -30657,9 +30667,17 @@ const INFL = {
   },
 };
 
-// Calcular anual e IPC derivados a partir de mensual (para 2025 y 2026)
+// Años editables desde el panel "Actualización mensual IPC" — los años
+// previos son constantes históricas del código fuente (IPC INDEC ya
+// cerrado), estos son los que todavía se van completando mes a mes
+// (dato real INDEC o, mientras tanto, proyección REM-BCRA). Agregar acá
+// cuando haga falta habilitar un año más (ej. 2029).
+const AÑOS_IPC_EDITABLES = [2026, 2027, 2028];
+
+// Calcular anual e IPC derivados a partir de mensual (para 2025 en
+// adelante — los años editables incluidos)
 (function computeDerivedInfl() {
-  [2025, 2026].forEach(yr => {
+  [2025, ...AÑOS_IPC_EDITABLES].forEach(yr => {
     const meses = INFL.mensual[yr] || [];
     const validos = meses.filter(v => v != null);
     if (validos.length === 0) return;
@@ -30697,8 +30715,7 @@ function realGrowthPct(v2, y2, v1, y1) {
 function inflBanner(years) {
   if (!showInflation) return '';
   // Siempre mostrar todos los años con dato, independiente del filtro activo
-  const allYears = [2020,2021,2022,2023,2024,2025,2026];
-  const meses26  = (INFL.mensual[2026]||[]).filter(v=>v!=null).length;
+  const allYears = [2020,2021,2022,2023,2024,2025,...AÑOS_IPC_EDITABLES];
   const rates = allYears.map(y => {
     const v = INFL.anual[y];
     // Marcar visualmente si el año está activo en el filtro actual
@@ -30706,9 +30723,13 @@ function inflBanner(years) {
     const dimStyle = isActive ? '' : 'opacity:.45;';
     let label = v != null ? v.toFixed(2) + '%' : '—';
     let note  = '';
+    const esEditable = AÑOS_IPC_EDITABLES.includes(y);
     if (y === 2025 && v != null) note = '<div style="font-size:7px;color:var(--dim);margin-top:2px">acum. 12m</div>';
-    if (y === 2026 && v != null) note = `<div style="font-size:7px;color:var(--dim);margin-top:2px">${meses26}m pub.</div>`;
-    if (y === 2026 && v == null) { label = 'S/D'; note = '<div style="font-size:7px;color:var(--dim);margin-top:2px">sin datos</div>'; }
+    if (esEditable && v != null) {
+      const mesesPub = (INFL.mensual[y]||[]).filter(mv=>mv!=null).length;
+      note = `<div style="font-size:7px;color:var(--dim);margin-top:2px">${mesesPub}m pub.</div>`;
+    }
+    if (esEditable && v == null) { label = 'S/D'; note = '<div style="font-size:7px;color:var(--dim);margin-top:2px">sin datos</div>'; }
     const accent = isActive ? `border-bottom:2px solid ${YC[y]||'var(--bd2)'};padding-bottom:3px;` : '';
     return `<div style="${dimStyle}${accent}"><div class="infl-yr-label">${y}</div><div class="infl-yr-val">${label}</div>${note}</div>`;
   }).join('');
@@ -30739,11 +30760,11 @@ function buildInflacion() {
     {l:'Inflación 2023', v:fmtInfl(2023), s:'Máx desde 1991',  ac:YC[2023]},
     {l:'Inflación 2024', v:fmtInfl(2024), s:'IPC INDEC anual', ac:YC[2024]},
     {l:'Inflación 2025', v:fmtInfl(2025), s:'acum. 12 meses',  ac:YC[2025]},
-    {l:'Inflación 2026', v:fmtInfl(2026), s:(INFL.mensual[2026]||[]).filter(v=>v!=null).length+' meses pub.', ac:YC[2026]},
+    ...AÑOS_IPC_EDITABLES.map(y => ({ l:`Inflación ${y}`, v:fmtInfl(y), s:(INFL.mensual[y]||[]).filter(v=>v!=null).length+' meses pub.', ac:YC[y] })),
   ].map(k=>`<div class="kpi"><div class="kpi-accent" style="background:${k.ac}"></div><div class="kpi-label">${k.l}</div><div class="kpi-value">${k.v}</div><div class="kpi-sub">${k.s}</div></div>`).join('');
 
   // Barras anuales — todos los años con dato
-  const allAnualYears = [2020,2021,2022,2023,2024,2025,2026].filter(y=>ia[y]!=null);
+  const allAnualYears = [2020,2021,2022,2023,2024,2025,...AÑOS_IPC_EDITABLES].filter(y=>ia[y]!=null);
   mkChart('ch-infl-anual','bar',{
     labels: allAnualYears.map(String),
     datasets:[{
@@ -30756,7 +30777,7 @@ function buildInflacion() {
 
   // Acumulado mensual — todos los años con datos mensuales completos o parciales
   const months=['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
-  const acumYears = [2020,2021,2022,2023,2024,2025,2026].filter(y=>(INFL.mensual[y]||[]).some(v=>v!=null));
+  const acumYears = [2020,2021,2022,2023,2024,2025,...AÑOS_IPC_EDITABLES].filter(y=>(INFL.mensual[y]||[]).some(v=>v!=null));
   const mnDatasets = acumYears.map(y => {
     let acc = 0;
     const vals = months.map((_,i) => {
@@ -30815,20 +30836,39 @@ function buildInflacion() {
   _renderInflMesesEstado();
 }
 
-// ── Estado visual de meses IPC 2026 ──────────────────────────
+// ── Estado visual de meses IPC del año elegido ──────────────────────
 const MESES_LABELS_IPC = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+
+// Año actualmente elegido en el selector del panel — si todavía no se
+// pobló (primera carga) o el año elegido ya no es válido, cae al primer
+// año editable que no tenga los 12 meses completos (o al último de la
+// lista si ya están todos completos).
+function _inflAnioElegido() {
+  const sel = document.getElementById('infl-nuevo-anio');
+  const val = sel && sel.value ? parseInt(sel.value, 10) : null;
+  if (val && AÑOS_IPC_EDITABLES.includes(val)) return val;
+  const incompleto = AÑOS_IPC_EDITABLES.find(y => (INFL.mensual[y]||[]).filter(v=>v!=null).length < 12);
+  return incompleto ?? AÑOS_IPC_EDITABLES[AÑOS_IPC_EDITABLES.length - 1];
+}
 
 function _renderInflMesesEstado() {
   const el = document.getElementById('infl-meses-estado');
   const est = document.getElementById('infl-update-estado');
+  const selAnio = document.getElementById('infl-nuevo-anio');
   if (!el) return;
-  const datos = INFL.mensual[2026] || [];
+  if (selAnio && !selAnio.options.length) {
+    selAnio.innerHTML = AÑOS_IPC_EDITABLES.map(y => `<option value="${y}">${y}</option>`).join('');
+    selAnio.value = String(_inflAnioElegido());
+  }
+  const anio = _inflAnioElegido();
+  if (selAnio) selAnio.value = String(anio);
+  const datos = INFL.mensual[anio] || [];
   const publicados = datos.filter(v => v != null).length;
-  if (est) est.textContent = `${publicados}/12 meses publicados`;
+  if (est) est.textContent = `${anio}: ${publicados}/12 meses publicados`;
   el.innerHTML = MESES_LABELS_IPC.map((m, i) => {
     const v = datos[i];
     const tiene = v != null;
-    return `<div title="${m} 2026: ${tiene ? v+'%' : 'sin dato'}"
+    return `<div title="${m} ${anio}: ${tiene ? v+'%' : 'sin dato'}"
       style="padding:3px 8px;border-radius:3px;font-size:9px;font-family:var(--mono);font-weight:600;cursor:default;
              background:${tiene ? 'rgba(100,100,80,.12)' : 'rgba(148,163,184,.08)'};
              border:1px solid ${tiene ? '#47e8ff44' : '#94a3b822'};
@@ -30842,6 +30882,7 @@ function _renderInflMesesEstado() {
 }
 
 function actualizarInflacionMensual() {
+  const anio = _inflAnioElegido();
   const mes = parseInt(document.getElementById('infl-nuevo-mes')?.value ?? '');
   const val = parseFloat(document.getElementById('infl-nuevo-val')?.value ?? '');
   const msg = document.getElementById('infl-update-msg');
@@ -30853,22 +30894,22 @@ function actualizarInflacionMensual() {
     if (msg) { msg.textContent = '⚠ Valor inválido (0.1 - 100)'; msg.style.color = '#ff8c47'; } return;
   }
 
-  if (!INFL.mensual[2026]) INFL.mensual[2026] = [];
+  if (!INFL.mensual[anio]) INFL.mensual[anio] = [];
   // Extender el array hasta el índice necesario
-  while (INFL.mensual[2026].length <= mes) INFL.mensual[2026].push(null);
-  INFL.mensual[2026][mes] = val;
+  while (INFL.mensual[anio].length <= mes) INFL.mensual[anio].push(null);
+  INFL.mensual[anio][mes] = val;
 
-  // Recalcular inflación anual 2026 acumulada (producto de variaciones mensuales publicadas)
-  const meses = INFL.mensual[2026].filter(v => v != null);
+  // Recalcular inflación anual acumulada (producto de variaciones mensuales publicadas)
+  const meses = INFL.mensual[anio].filter(v => v != null);
   if (meses.length > 0) {
     const acum = meses.reduce((acc, m) => acc * (1 + m / 100), 1);
-    INFL.anual[2026] = parseFloat(((acum - 1) * 100).toFixed(2));
+    INFL.anual[anio] = parseFloat(((acum - 1) * 100).toFixed(2));
   }
 
   // Persistir en localStorage
   try {
-    localStorage.setItem('lr_infl_2026', JSON.stringify({
-      mensual: INFL.mensual[2026], anual: INFL.anual[2026]
+    localStorage.setItem('lr_infl_' + anio, JSON.stringify({
+      mensual: INFL.mensual[anio], anual: INFL.anual[anio]
     }));
   } catch(e) {}
 
@@ -30877,7 +30918,7 @@ function actualizarInflacionMensual() {
   buildInflacion();
 
   const label = MESES_LABELS_IPC[mes];
-  if (msg) { msg.textContent = `✓ ${label} 2026: ${val}% guardado`; msg.style.color = '#47ffb4'; }
+  if (msg) { msg.textContent = `✓ ${label} ${anio}: ${val}% guardado`; msg.style.color = '#47ffb4'; }
   setTimeout(() => { if (msg) msg.textContent = ''; }, 4000);
   if (document.getElementById('infl-nuevo-val')) document.getElementById('infl-nuevo-val').value = '';
 }
@@ -47843,7 +47884,7 @@ function _conteoModulo(modulo) {
     case 'fact':           return Object.keys(DATA.fact || {}).length;
     case 'er_mensual':     return Object.keys(DATA.er_mensual || {}).length;
     case 'presupuesto':    return Object.keys(DATA.presupuesto || {}).length;
-    case 'inflacion':      return (INFL.mensual[2026] || []).filter(v => v != null).length;
+    case 'inflacion':      return AÑOS_IPC_EDITABLES.reduce((s,y) => s + (INFL.mensual[y] || []).filter(v => v != null).length, 0);
     default: return null;
   }
 }
@@ -49896,13 +49937,13 @@ function buildCloudPayload() {
 
   // inflación — hasta ahora NUNCA viajaba a Sheets, bajo ninguna
   // circunstancia (ni siquiera con "Publicar Todo"): se cargaba y guardaba
-  // solo en localStorage de ese navegador (lr_infl_2026), así que la
+  // solo en localStorage de ese navegador (lr_infl_<año>), así que la
   // inflación mensual cargada en un dispositivo no existía para ningún
-  // otro. Solo el año en curso (2026) es editable desde el dashboard — los
-  // años anteriores son constantes históricas del código fuente.
-  const inflacionRows = (INFL.mensual[2026] || []).some(v => v != null)
-    ? [{ anio: 2026, mensual_json: JSON.stringify(INFL.mensual[2026]), anual: INFL.anual[2026] ?? '' }]
-    : [];
+  // otro. Solo los años en AÑOS_IPC_EDITABLES son editables desde el
+  // dashboard — los años anteriores son constantes históricas del código fuente.
+  const inflacionRows = AÑOS_IPC_EDITABLES
+    .filter(anio => (INFL.mensual[anio] || []).some(v => v != null))
+    .map(anio => ({ anio, mensual_json: JSON.stringify(INFL.mensual[anio]), anual: INFL.anual[anio] ?? '' }));
 
   // balances PDF analizados — deduplicar por empresa_periodo antes de serializar
   const _balsDedup = {};
@@ -51158,15 +51199,17 @@ function loadDataFromLocalCache() {
     }
     if (cached._flujos_config) DATA.flujos_config = cached._flujos_config;
 
-    // Restaurar datos de inflación 2026 actualizados manualmente
-    try {
-      const inflRaw = localStorage.getItem('lr_infl_2026');
-      if (inflRaw) {
-        const inflData = JSON.parse(inflRaw);
-        if (Array.isArray(inflData.mensual)) INFL.mensual[2026] = inflData.mensual;
-        if (inflData.anual != null) INFL.anual[2026] = inflData.anual;
-      }
-    } catch(e) {}
+    // Restaurar datos de inflación (años editables) actualizados manualmente
+    AÑOS_IPC_EDITABLES.forEach(anio => {
+      try {
+        const inflRaw = localStorage.getItem('lr_infl_' + anio);
+        if (inflRaw) {
+          const inflData = JSON.parse(inflRaw);
+          if (Array.isArray(inflData.mensual)) INFL.mensual[anio] = inflData.mensual;
+          if (inflData.anual != null) INFL.anual[anio] = inflData.anual;
+        }
+      } catch(e) {}
+    });
 
     // Restaurar overrides de tipo de gráfico
     if (cached._chartTypeOverrides && typeof cached._chartTypeOverrides === 'object') {
