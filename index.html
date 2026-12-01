@@ -15641,18 +15641,22 @@ function _setHistCoberturaManual(empresaCanonica, lista, tipo) {
 
 // Histórico combinado (flujos cargados + carga manual) para el cuadro
 // "Coeficientes (ventas/gastos)" o "Coeficientes (ingresos/costo laboral)"
-// del Informe Word, según tipo — ordenado cronológicamente. Pedido
-// explícito: mostrar TODOS los períodos disponibles para la empresa
-// (incluido el analizado), no solo los estrictamente anteriores — el
-// cuadro refleja la serie histórica completa de "Histórico cobertura",
-// no un subconjunto.
+// del Informe Word, según tipo — ordenado cronológicamente. Acotado a los
+// últimos 2 años de historial disponible para no alargar el informe sin
+// límite a medida que se acumulan períodos — pedido explícito. El panel
+// "📈 Histórico de cobertura" (_renderHistoricoCobertura) no usa esta
+// función y sigue mostrando la serie completa, sin acotar, para
+// consulta/edición.
 function _historicoCoberturaCombinado(fA, tipo) {
   if (!fA) return [];
   tipo = tipo || 'ventas_gastos';
   const empCanon = _nombreCanonicoFlujo(fA.empresa);
   const auto = tipo === 'ing_costo_laboral' ? _historicoCoberturaLaboralFlujo(fA) : _historicoCoberturaFlujo(fA);
   const manual = _getHistCoberturaManual(empCanon, tipo);
-  return [...auto, ...manual].sort((a, b) => a.abs - b.abs);
+  const todas = [...auto, ...manual].sort((a, b) => a.abs - b.abs);
+  if (!todas.length) return todas;
+  const anioMax = Math.max(...todas.map(r => r.anio));
+  return todas.filter(r => r.anio >= anioMax - 1);
 }
 
 // Tabla real de Word ("Coeficientes (ventas/gastos)") con el histórico de
