@@ -17421,19 +17421,28 @@ function buildComparacionFlujos() {
   // meses propios de A ignora por completo ese intervalo salteado y da un
   // acumulado menor al real.
   const _añoA   = fA_prev?.año || parseInt((fA_prev?.periodo||'').match(/20\d\d/)?.[0]);
-  const ipcDeStrings = (fA_prev && fB_prev) ? _ipcAcumEntrePeriodos(fA_prev.periodo, fB_prev.periodo) : null;
+  const ipcDetalle   = (fA_prev && fB_prev) ? _ipcAcumEntrePeriodosDetalle(fA_prev.periodo, fB_prev.periodo) : null;
+  const ipcDeStrings = ipcDetalle?.valor ?? null;
   // Fuente 2: meses y año explícitos del flujo A — respaldo cuando no se
   // puede resolver el período de alguno de los dos (string no parseable).
   const ipcDeMeses = (fA_prev?.meses?.length && _añoA) ? calcularIPCFlujo(fA_prev.meses, _añoA) : null;
   // Fuente 3: IPC guardado en el flujo A cuando fue importado
   const ipcAuto = ipcDeStrings ?? ipcDeMeses ?? null;
   const ipc = ipcInput > 0 ? ipcInput : (ipcAuto ?? fA_prev?.ipc ?? 0);
+  // Pedido explícito: cuando el acumulado "entre períodos" se corta antes
+  // de llegar al cierre del período actual (faltan meses por cargar en
+  // INFL.mensual — ej. un año recién habilitado para carga REM), avisarlo
+  // en vez de mostrar el parcial como si fuera el definitivo.
+  const ipcParcial = ipcDetalle && ipcDetalle.valor != null && !ipcDetalle.completo;
+  const avisoParcial = ipcParcial
+    ? ` — ⚠ parcial: ${ipcDetalle.mesesCubiertos}/${ipcDetalle.mesesEsperados} meses cargados, falta completar`
+    : '';
   // Actualizar el input con el valor calculado y mostrar origen
   if (ipc > 0 && ipcInput === 0) {
     const ipcEl = document.getElementById('comp-flujo-ipc');
     if (ipcEl) {
       ipcEl.value = ipc;
-      const origen = ipcDeStrings != null ? 'INDEC+REM · calculado entre períodos'
+      const origen = ipcDeStrings != null ? 'INDEC+REM · calculado entre períodos' + avisoParcial
                    : ipcDeMeses != null ? 'INDEC+REM · meses ' + (fA_prev.meses||[]).join('/') + ' ' + _añoA + ' (período actual)'
                    : 'guardado en el flujo';
       ipcEl.title = 'IPC auto: ' + origen;
@@ -17443,11 +17452,11 @@ function buildComparacionFlujos() {
   const ipcSrcEl = document.getElementById('comp-flujo-ipc-src');
   if (ipcSrcEl) {
     ipcSrcEl.textContent = ipc > 0
-      ? (ipcDeStrings != null ? '✓ Entre períodos — INDEC+REM'
+      ? (ipcDeStrings != null ? (ipcParcial ? '⚠ Entre períodos — INDEC+REM' + avisoParcial : '✓ Entre períodos — INDEC+REM')
        : ipcDeMeses != null ? '✓ ' + (fA_prev.meses||[]).join('/') + ' ' + _añoA + ' · período actual — INDEC+REM'
        : '— Guardado en flujo (sin meses/año)')
       : '';
-    ipcSrcEl.style.color = ipcDeStrings != null || ipcDeMeses != null ? 'var(--pos)' : 'var(--dim)';
+    ipcSrcEl.style.color = ipcParcial ? '#ff8c47' : (ipcDeStrings != null || ipcDeMeses != null ? 'var(--pos)' : 'var(--dim)');
   }
   const wrap   = document.getElementById('flujo-comp-wrap');
 
@@ -18546,6 +18555,16 @@ function buildComparacionFlujos() {
 // Período "más nuevo" = pA (ej: "Ejercicio 2024"), "más viejo" = pB (ej: "Ejercicio 2023")
 // Retorna el % acumulado desde el mes siguiente al cierre de pB hasta el cierre de pA
 function _ipcAcumEntrePeriodos(pA, pB) {
+  return _ipcAcumEntrePeriodosDetalle(pA, pB)?.valor ?? null;
+}
+// Misma cuenta que _ipcAcumEntrePeriodos, pero además informa cuántos de
+// los meses esperados entre los dos períodos están realmente cargados en
+// INFL.mensual — pedido explícito: cuando el período actual elegido tiene
+// varios meses y solo algunos están cargados (ej. recién se habilitó un
+// año nuevo y todavía no se completó el REM-BCRA de todos los meses), el
+// acumulado mostrado es parcial (se corta en el primer mes sin dato) y
+// hay que poder avisarlo en vez de mostrarlo como si fuera el definitivo.
+function _ipcAcumEntrePeriodosDetalle(pA, pB) {
   if (!pA || !pB || !INFL || !INFL.mensual) return null;
   // Soporte para nombres completos Y abreviaturas de 3 letras
   const MESES_NOM = {
@@ -18583,7 +18602,9 @@ function _ipcAcumEntrePeriodos(pA, pB) {
   const ppa = parsePer(pA), ppb = parsePer(pB);
   if (!ppa || !ppb) return null;
   // Iterar desde mes ppb.mes+1 hasta ppa.mes (incluido) en el rango de años
+  const mesesEsperados = (ppa.anio * 12 + ppa.mes) - (ppb.anio * 12 + ppb.mes);
   let acum = 1;
+  let mesesCubiertos = 0;
   let anio = ppb.anio, mes = ppb.mes + 1;
   if (mes > 12) { anio++; mes = 1; }
   while (anio < ppa.anio || (anio === ppa.anio && mes <= ppa.mes)) {
@@ -18591,10 +18612,12 @@ function _ipcAcumEntrePeriodos(pA, pB) {
     const tasa = mensualAnio ? (mensualAnio[mes - 1] ?? null) : null;
     if (tasa == null) break; // sin datos, detener
     acum *= (1 + tasa / 100);
+    mesesCubiertos++;
     mes++;
     if (mes > 12) { anio++; mes = 1; }
   }
-  return acum > 1 ? parseFloat(((acum - 1) * 100).toFixed(2)) : null;
+  const valor = acum > 1 ? parseFloat(((acum - 1) * 100).toFixed(2)) : null;
+  return { valor, mesesEsperados, mesesCubiertos, completo: mesesCubiertos >= mesesEsperados };
 }
 
 // ── EXPORTAR FLUJO A EXCEL ────────────────────────────────────────
