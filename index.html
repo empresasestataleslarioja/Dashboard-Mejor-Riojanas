@@ -15594,7 +15594,7 @@ function _tablaHistoricoCoberturaXml(filas, titulo) {
       <w:tc><w:tcPr><w:tcW w:w="9546" w:type="dxa"/><w:gridSpan w:val="2"/><w:shd w:val="clear" w:color="auto" w:fill="D9D9D9"/></w:tcPr><w:p><w:pPr><w:spacing w:after="40"/><w:rPr><w:b/><w:sz w:val="18"/></w:rPr></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="18"/></w:rPr><w:t>${escX(titulo || 'Coeficientes (ventas/gastos)')}</w:t></w:r></w:p></w:tc>
     </w:tr>`;
   const dataRows = filas.length
-    ? filas.map(f => _fila(f.periodoAbr, f.pct.toFixed(0) + '%', false)).join('')
+    ? filas.map(f => _fila(f.periodoAbr, f.pct.toFixed(2) + '%', false)).join('')
     : _fila('Sin datos históricos cargados', '—', false);
   return `<w:tbl>
       <w:tblPr><w:tblStyle w:val="Tablaconcuadrcula"/><w:tblW w:w="0" w:type="auto"/><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>
