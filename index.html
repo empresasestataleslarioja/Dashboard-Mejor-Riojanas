@@ -15548,10 +15548,39 @@ function _normalizarEntradaHistCobertura(entry) {
   if (Array.isArray(entry)) return { ventas_gastos: entry, ing_costo_laboral: [] };
   return { ventas_gastos: entry?.ventas_gastos || [], ing_costo_laboral: entry?.ing_costo_laboral || [] };
 }
+// Detecta el mes de inicio de un período a partir de su etiqueta (ej.
+// "Sep-Dic/26" → 9, "Ene/Mar/23" → 1) — pedido explícito: ordenar los
+// períodos del histórico de cobertura automáticamente a partir de lo que
+// se tipeó, sin depender de que el campo "Mes desde" se complete bien
+// (o se complete) ni del orden en que se van cargando.
+const _HC_MESES_ABR = [['ENE',1],['FEB',2],['MAR',3],['ABR',4],['MAY',5],['JUN',6],
+  ['JUL',7],['AGO',8],['SET',9],['SEP',9],['OCT',10],['NOV',11],['DIC',12]];
+function _mesInicioDesdeLabel(label) {
+  const u = String(label || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  let mejor = null;
+  for (const [abr, num] of _HC_MESES_ABR) {
+    const idx = u.indexOf(abr);
+    if (idx !== -1 && (mejor === null || idx < mejor.idx)) mejor = { idx, num };
+  }
+  return mejor ? mejor.num : null;
+}
+let _hcIdSeq = 0;
+function _hcNuevoId() { return Date.now().toString(36) + '_' + (_hcIdSeq++); }
 function _getHistCoberturaManual(empresaCanonica, tipo) {
   tipo = tipo || 'ventas_gastos';
-  const entry = _normalizarEntradaHistCobertura(_getHistCoberturaManualMap()[empresaCanonica]);
-  return (entry[tipo] || []).map(r => ({ ...r, manual: true }));
+  const map = _getHistCoberturaManualMap();
+  const entry = _normalizarEntradaHistCobertura(map[empresaCanonica]);
+  const lista = entry[tipo] || [];
+  // Migración: asignar id estable a entradas viejas que no lo tengan
+  // (guardadas antes de soportar edición), para poder identificarlas sin
+  // ambigüedad al editar o borrar.
+  let huboMigracion = false;
+  lista.forEach(r => { if (!r.id) { r.id = _hcNuevoId(); huboMigracion = true; } });
+  if (huboMigracion) {
+    map[empresaCanonica] = entry;
+    try { localStorage.setItem(_LS_HIST_COBERTURA, JSON.stringify(map)); } catch(e) {}
+  }
+  return lista.map(r => ({ ...r, manual: true }));
 }
 function _setHistCoberturaManual(empresaCanonica, lista, tipo) {
   tipo = tipo || 'ventas_gastos';
@@ -15974,9 +16003,14 @@ function _abrirReporteSueldosCargas(html) {
 // del tema del DBG elegido (antes quedaba fijo en un esquema oscuro propio,
 // desentonando con temas claros como "mineral").
 const _HC_TIPOS = { ventas_gastos: 'Ventas / Gastos', ing_costo_laboral: 'Ing. operativos / Costo laboral' };
+// id de la fila manual actualmente en edición (null = ninguna) — módulo-
+// level porque _renderHistoricoCobertura rearma todo el innerHTML en cada
+// render y necesita recordar el estado de edición entre renders.
+let _hcEditandoId = null;
 function _rptHistoricoCobertura() {
   let overlay = document.getElementById('_hc_overlay');
   if (overlay) overlay.remove();
+  _hcEditandoId = null;
   overlay = document.createElement('div');
   overlay.id = '_hc_overlay';
   overlay.style.cssText = 'position:fixed;inset:0;z-index:999999;display:flex;flex-direction:column;background:var(--bg);color:var(--text);font-family:var(--mono)';
@@ -16006,8 +16040,8 @@ function _rptHistoricoCobertura() {
   const empresas = Object.keys(rubros || {}).sort((a, b) => a.localeCompare(b, 'es'));
   selEmp.innerHTML = empresas.map(e => `<option value="${e}">${e}</option>`).join('');
   const rerender = () => _renderHistoricoCobertura(body, selEmp.value, selTipo.value);
-  selEmp.onchange = rerender;
-  selTipo.onchange = rerender;
+  selEmp.onchange = () => { _hcEditandoId = null; rerender(); };
+  selTipo.onchange = () => { _hcEditandoId = null; rerender(); };
   bar.querySelector('#_hc_btn_cerrar').onclick = () => overlay.remove();
   if (empresas.length) rerender();
 }
@@ -16036,44 +16070,74 @@ function _renderHistoricoCobertura(body, empresa, tipo) {
           if (pct == null) return null;
           return { periodoAbr: _abreviarPeriodoFlujo(f.periodo), abs: _absInicioPeriodo(p), pct, anio: p.anio, manual: false };
         }).filter(Boolean);
+  // El histórico siempre se muestra ordenado cronológicamente por fecha de
+  // inicio del período (abs), sin importar el orden en que se cargaron los
+  // flujos o las filas manuales.
   const manualRows = _getHistCoberturaManual(empresa, tipo);
   const todas = [...autoRows, ...manualRows].sort((a, b) => a.abs - b.abs);
 
-  const filasHtml = todas.length ? todas.map((r, i) => `<div style="display:flex;align-items:center;gap:10px;padding:6px 4px;border-bottom:1px solid var(--bd)">
+  const editando = _hcEditandoId != null ? manualRows.find(r => r.id === _hcEditandoId) : null;
+
+  const filasHtml = todas.length ? todas.map(r => `<div style="display:flex;align-items:center;gap:10px;padding:6px 4px;border-bottom:1px solid var(--bd);${r.manual&&r.id===_hcEditandoId?'background:'+'var(--y21)'+'18':''}">
       <span style="width:110px;font-size:9pt">${r.periodoAbr}</span>
       <span style="width:70px;text-align:right;font-size:9pt;font-family:var(--mono)">${r.pct.toFixed(2)}%</span>
       <span style="font-size:8pt;color:${r.manual?'#f5c842':'#1a9e68'}">${r.manual ? '✎ manual' : '📊 flujo cargado'}</span>
-      ${r.manual ? `<button data-idx="${i}" class="_hc_btn_borrar" style="margin-left:auto;padding:2px 8px;background:#c0392b22;border:1px solid #c0392b55;color:#ff6b6b;border-radius:3px;cursor:pointer;font-size:8pt">✕ Borrar</button>` : ''}
+      ${r.manual ? `<span style="margin-left:auto;display:flex;gap:6px">
+        <button data-id="${r.id}" class="_hc_btn_editar" style="padding:2px 8px;background:#1a5fa522;border:1px solid #1a5fa555;color:#4a9eff;border-radius:3px;cursor:pointer;font-size:8pt">✎ Editar</button>
+        <button data-id="${r.id}" class="_hc_btn_borrar" style="padding:2px 8px;background:#c0392b22;border:1px solid #c0392b55;color:#ff6b6b;border-radius:3px;cursor:pointer;font-size:8pt">✕ Borrar</button>
+      </span>` : ''}
     </div>`).join('') : '<div style="padding:16px;text-align:center;color:var(--dim)">Sin períodos para esta empresa todavía.</div>';
 
   body.innerHTML = `<div style="font-size:9pt;font-weight:700;color:var(--y21);margin-bottom:10px">${_HC_TIPOS[tipo]}</div>
     <div style="margin-bottom:14px">${filasHtml}</div>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px;background:var(--s2);border-radius:4px">
-      <span style="font-size:9pt;color:var(--dim)">Agregar período manual:</span>
-      <input id="_hc_in_label" placeholder="Ej: Ene/Mar/23" style="width:110px;padding:4px 6px;background:var(--s3);border:1px solid var(--bd2);color:var(--text);border-radius:3px;font-size:9pt">
-      <input id="_hc_in_anio" type="number" placeholder="Año" style="width:70px;padding:4px 6px;background:var(--s3);border:1px solid var(--bd2);color:var(--text);border-radius:3px;font-size:9pt">
-      <input id="_hc_in_mes" type="number" min="1" max="12" placeholder="Mes desde (1-12)" title="Mes de inicio del período, para ordenarlo cronológicamente" style="width:150px;padding:4px 6px;background:var(--s3);border:1px solid var(--bd2);color:var(--text);border-radius:3px;font-size:9pt">
-      <input id="_hc_in_pct" type="number" step="any" placeholder="% cobertura" style="width:100px;padding:4px 6px;background:var(--s3);border:1px solid var(--bd2);color:var(--text);border-radius:3px;font-size:9pt">
-      <button id="_hc_btn_agregar" style="padding:5px 12px;background:var(--y21);color:var(--bg);border:none;border-radius:4px;font-size:9pt;font-weight:700;cursor:pointer">+ Agregar</button>
+      <span style="font-size:9pt;color:var(--dim)">${editando ? 'Editar período manual:' : 'Agregar período manual:'}</span>
+      <input id="_hc_in_label" placeholder="Ej: Ene/Mar/23" value="${editando ? editando.periodoAbr.replace(/"/g,'&quot;') : ''}" style="width:110px;padding:4px 6px;background:var(--s3);border:1px solid var(--bd2);color:var(--text);border-radius:3px;font-size:9pt">
+      <input id="_hc_in_anio" type="number" placeholder="Año" value="${editando ? editando.anio : ''}" style="width:70px;padding:4px 6px;background:var(--s3);border:1px solid var(--bd2);color:var(--text);border-radius:3px;font-size:9pt">
+      <input id="_hc_in_mes" type="number" min="1" max="12" placeholder="Mes desde (opcional)" title="Se detecta automáticamente del período (ej. 'Sep-Dic' → 9); completalo solo si el período no tiene nombres de mes." value="${editando&&editando.abs!=null&&editando.anio?(editando.abs-editando.anio*12)||'':''}" style="width:150px;padding:4px 6px;background:var(--s3);border:1px solid var(--bd2);color:var(--text);border-radius:3px;font-size:9pt">
+      <input id="_hc_in_pct" type="number" step="any" placeholder="% cobertura" value="${editando ? editando.pct : ''}" style="width:100px;padding:4px 6px;background:var(--s3);border:1px solid var(--bd2);color:var(--text);border-radius:3px;font-size:9pt">
+      <button id="_hc_btn_agregar" style="padding:5px 12px;background:var(--y21);color:var(--bg);border:none;border-radius:4px;font-size:9pt;font-weight:700;cursor:pointer">${editando ? '💾 Guardar cambios' : '+ Agregar'}</button>
+      ${editando ? `<button id="_hc_btn_cancelar_edicion" style="padding:5px 12px;background:var(--s3);color:var(--dim);border:1px solid var(--bd2);border-radius:4px;font-size:9pt;cursor:pointer">Cancelar</button>` : ''}
     </div>`;
 
   body.querySelectorAll('._hc_btn_borrar').forEach(btn => {
     btn.onclick = () => {
-      const fila = todas[parseInt(btn.dataset.idx, 10)];
-      const nuevaLista = _getHistCoberturaManual(empresa, tipo).filter(r =>
-        !(r.periodoAbr === fila.periodoAbr && r.abs === fila.abs && r.pct === fila.pct));
+      const id = btn.dataset.id;
+      const nuevaLista = _getHistCoberturaManual(empresa, tipo).filter(r => r.id !== id);
       _setHistCoberturaManual(empresa, nuevaLista, tipo);
+      if (_hcEditandoId === id) _hcEditandoId = null;
       _renderHistoricoCobertura(body, empresa, tipo);
     };
+  });
+  body.querySelectorAll('._hc_btn_editar').forEach(btn => {
+    btn.onclick = () => {
+      _hcEditandoId = btn.dataset.id;
+      _renderHistoricoCobertura(body, empresa, tipo);
+    };
+  });
+  body.querySelector('#_hc_btn_cancelar_edicion')?.addEventListener('click', () => {
+    _hcEditandoId = null;
+    _renderHistoricoCobertura(body, empresa, tipo);
   });
   body.querySelector('#_hc_btn_agregar').onclick = () => {
     const label = body.querySelector('#_hc_in_label').value.trim();
     const anio = parseInt(body.querySelector('#_hc_in_anio').value, 10);
-    const mes = parseInt(body.querySelector('#_hc_in_mes').value, 10) || 1;
+    const mesManual = parseInt(body.querySelector('#_hc_in_mes').value, 10);
     const pct = parseFloat(body.querySelector('#_hc_in_pct').value);
     if (!label || !anio || isNaN(pct)) { alert('Completá período, año y % de cobertura.'); return; }
+    // El mes de inicio se detecta automáticamente del texto del período
+    // (ej. "Sep-Dic/26" → setiembre) para que el orden cronológico no
+    // dependa de llenar bien un campo aparte; si no se puede detectar, se
+    // usa el campo "Mes desde" y si tampoco se completó, enero.
+    const mes = _mesInicioDesdeLabel(label) || mesManual || 1;
     const lista = _getHistCoberturaManual(empresa, tipo);
-    lista.push({ periodoAbr: label, abs: anio * 12 + mes, pct, anio });
+    if (_hcEditandoId != null) {
+      const idx = lista.findIndex(r => r.id === _hcEditandoId);
+      if (idx !== -1) lista[idx] = { ...lista[idx], periodoAbr: label, abs: anio * 12 + mes, pct, anio };
+      _hcEditandoId = null;
+    } else {
+      lista.push({ id: _hcNuevoId(), periodoAbr: label, abs: anio * 12 + mes, pct, anio });
+    }
     _setHistCoberturaManual(empresa, lista, tipo);
     _renderHistoricoCobertura(body, empresa, tipo);
   };
