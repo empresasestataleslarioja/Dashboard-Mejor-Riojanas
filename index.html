@@ -3468,7 +3468,8 @@ self.onmessage = async (e) => {
                style="color:var(--acc);text-decoration:none">indec.gob.ar → Precios → IPC</a>
             · Para meses sin dato de INDEC todavía, cargar la proyección REM-BCRA.
           </div>
-          <div id="infl-meses-estado" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px"></div>
+          <div id="infl-meses-estado" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px"></div>
+          <div id="infl-acum-rem" style="font-size:9.5px;margin-bottom:14px"></div>
           <div style="display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap">
             <div>
               <div style="font-size:8px;color:var(--dim);margin-bottom:3px;font-family:var(--mono)">AÑO</div>
@@ -30760,7 +30761,12 @@ function buildInflacion() {
     {l:'Inflación 2023', v:fmtInfl(2023), s:'Máx desde 1991',  ac:YC[2023]},
     {l:'Inflación 2024', v:fmtInfl(2024), s:'IPC INDEC anual', ac:YC[2024]},
     {l:'Inflación 2025', v:fmtInfl(2025), s:'acum. 12 meses',  ac:YC[2025]},
-    ...AÑOS_IPC_EDITABLES.map(y => ({ l:`Inflación ${y}`, v:fmtInfl(y), s:(INFL.mensual[y]||[]).filter(v=>v!=null).length+' meses pub.', ac:YC[y] })),
+    ...AÑOS_IPC_EDITABLES.map(y => {
+      const mesesPub = (INFL.mensual[y]||[]).filter(v=>v!=null).length;
+      const rem = INFL.remDesde?.[y];
+      const mesesRem = rem ? (INFL.mensual[y]||[]).slice(rem.mesIdx).filter(v=>v!=null).length : 0;
+      return { l:`Inflación ${y}`, v:fmtInfl(y), s: mesesPub+' meses pub.'+(mesesRem>0?` (${mesesRem} vía REM)`:''), ac:YC[y] };
+    }),
   ].map(k=>`<div class="kpi"><div class="kpi-accent" style="background:${k.ac}"></div><div class="kpi-label">${k.l}</div><div class="kpi-value">${k.v}</div><div class="kpi-sub">${k.s}</div></div>`).join('');
 
   // Barras anuales — todos los años con dato
@@ -30876,6 +30882,28 @@ function _renderInflMesesEstado() {
       ${m}${tiene ? ' '+v+'%' : ''}
     </div>`;
   }).join('');
+
+  // Acumulado del año, discriminando qué parte surge de meses con dato
+  // real INDEC y cuál de la proyección REM-BCRA cargada (INFL.remDesde) —
+  // pedido explícito: que el acumulado incorpore y cite el informe REM
+  // usado, no solo el número agregado.
+  const elAcum = document.getElementById('infl-acum-rem');
+  if (elAcum) {
+    const acumPct = INFL.anual[anio];
+    const rem = INFL.remDesde?.[anio];
+    const mesesRem = rem ? datos.slice(rem.mesIdx).filter(v => v != null).length : 0;
+    const mesesIndec = publicados - mesesRem;
+    if (acumPct == null || publicados === 0) {
+      elAcum.innerHTML = `<span style="color:var(--dim)">Acumulado ${anio}: sin datos cargados todavía.</span>`;
+    } else {
+      const fuenteTxt = mesesRem > 0
+        ? ` (${mesesIndec} ${mesesIndec===1?'mes':'meses'} INDEC + ${mesesRem} ${mesesRem===1?'mes':'meses'} proyección ${rem.edicion}, publicado ${rem.fecha})`
+        : ' (INDEC oficial)';
+      elAcum.innerHTML = `Acumulado ${anio}: <strong style="font-family:var(--mono);color:var(--acc)">${acumPct.toFixed(2)}%</strong>` +
+        `<span style="color:var(--dim)">${fuenteTxt}</span>`;
+    }
+  }
+
   // Pre-seleccionar el próximo mes sin dato
   const sel = document.getElementById('infl-nuevo-mes');
   if (sel) sel.value = String(Math.min(publicados, 11));
