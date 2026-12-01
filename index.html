@@ -19135,7 +19135,10 @@ function exportarFlujoExcel() {
   @media print {
     * { -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; color-adjust:exact !important; }
     body { background:${T.s1}; }
-    .page { padding:10px; }
+    /* Más margen izquierdo que los demás — pedido explícito: el informe
+       se archiva en un expediente físico y el margen normal queda tapado
+       por broches u ojales. */
+    .page { padding:10px 10px 10px 40px; }
     .header { box-shadow:none; }
   }
 </style>
