@@ -19206,7 +19206,7 @@ function exportarFlujoExcel() {
 
   <!-- ENCABEZADO -->
   <div class="header">
-    <div style="margin-bottom:12px">${_membrete({height:32, color:'#fff', sepColor:'rgba(255,255,255,.35)'})}</div>
+    <div style="position:absolute;top:14px;right:18px">${_membrete({height:22, color:'#fff', sepColor:'rgba(255,255,255,.35)'})}</div>
     <div class="badge">EMPRESAS ESTATALES · PROVINCIA DE LA RIOJA</div>
     <h1>${fA.empresa}</h1>
     <div class="sub">INFORME DE FLUJO DE FONDOS${ipc?' · IPC acumulado '+ipc+'%'+(ipcManual>0?' (manual)':' (INDEC+REM)'):''}  </div>
@@ -19638,7 +19638,7 @@ function _rptFlujoIndividual() {
   *{box-sizing:border-box;margin:0;padding:0}
   body{font-family:'Source Sans 3',Arial,sans-serif;background:#eef0f5;color:#222;font-size:10.5px}
   .page{max-width:960px;margin:0 auto;padding:24px;background:#fff}
-  .header{background:#1a3a8f;color:#fff;padding:20px 24px;border-radius:4px;margin-bottom:18px}
+  .header{background:#1a3a8f;color:#fff;padding:20px 24px;border-radius:4px;margin-bottom:18px;position:relative}
   .header h1{font-size:18px;font-family:IBM Plex Mono,Courier New,monospace;margin-bottom:4px}
   .header .sub{font-size:10px;opacity:.75;font-family:IBM Plex Mono,Courier New,monospace;letter-spacing:.08em}
   .header .period{margin-top:10px;display:inline-block;background:rgba(255,255,255,.18);
@@ -19656,7 +19656,7 @@ function _rptFlujoIndividual() {
     .header{-webkit-print-color-adjust:exact;print-color-adjust:exact;color:#fff !important}}
 </style></head><body><div class="page">
   <div class="header">
-    <div style="margin-bottom:10px">${_membrete({height:28, color:'#fff', sepColor:'rgba(255,255,255,.35)'})}</div>
+    <div style="position:absolute;top:16px;right:20px">${_membrete({height:20, color:'#fff', sepColor:'rgba(255,255,255,.35)'})}</div>
     <div style="font-size:8px;opacity:.6;font-family:IBM Plex Mono,Courier New,monospace;letter-spacing:.1em;margin-bottom:8px">EMPRESAS ESTATALES · PROVINCIA DE LA RIOJA</div>
     <h1>${f.empresa}</h1>
     <div class="sub">FLUJO DE FONDOS · ${(f.tipo||'').toUpperCase()}</div>
