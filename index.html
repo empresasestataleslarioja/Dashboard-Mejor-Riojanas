@@ -23151,17 +23151,23 @@ function _construirReporteAutoridades(selEmp, verHistorial, ocultarSuplentes, oc
     return `<div class="cardAut-row">
       <span class="cardAut-n">${a.nombre || ''}</span>
       <div class="cardAut-fields">
-        ${mostrarDNI ? `<span class="cardAut-val">${a.dni ? _fmtDNI(a.dni) : '—'}</span>` : ''}
-        <span class="cardAut-val">${a.cargo || '—'}</span>
-        ${mostrarHonorarios ? `<span class="cardAut-val" style="color:${honorColor}">${honorValor}</span>` : ''}
+        ${mostrarDNI ? `<span class="cardAut-val" style="width:70px">${a.dni ? _fmtDNI(a.dni) : '—'}</span>` : ''}
+        <span class="cardAut-val" style="width:110px">${a.cargo || '—'}</span>
+        ${mostrarHonorarios ? `<span class="cardAut-val" style="width:62px;color:${honorColor}">${honorValor}</span>` : ''}
       </div>
     </div>`;
   };
 
+  // Mismo ancho FIJO (no mínimo) que su columna de datos correspondiente
+  // en cardAut-val — pedido explícito: encabezado y dato centrados entre
+  // sí. Con solo un ancho mínimo, una columna más angosta que su
+  // contenido (ej. "DIRECTORA TITULAR") se autoajusta a un ancho
+  // distinto al de la etiqueta del encabezado, centrando cada uno
+  // dentro de una caja de tamaño diferente y desalineándolos.
   const headerLabels = `<div class="cardAut-hlbls">
-      ${mostrarDNI ? '<span class="cardAut-hlbl">DNI</span>' : ''}
-      <span class="cardAut-hlbl">Cargo</span>
-      ${mostrarHonorarios ? '<span class="cardAut-hlbl">Percibe<br>honorarios</span>' : ''}
+      ${mostrarDNI ? '<span class="cardAut-hlbl" style="width:70px">DNI</span>' : ''}
+      <span class="cardAut-hlbl" style="width:110px">Cargo</span>
+      ${mostrarHonorarios ? '<span class="cardAut-hlbl" style="width:62px">Percibe<br>honorarios</span>' : ''}
     </div>`;
 
   let cardsHtml;
