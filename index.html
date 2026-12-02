@@ -23216,9 +23216,12 @@ function _construirReporteAutoridades(selEmp, verHistorial, ocultarSuplentes, oc
   // con un máximo fijo, Chrome cuenta cuántas columnas entran usando ESE
   // máximo (no el mínimo) — con el margen izquierdo extra para archivo
   // físico, eso hacía que dejara de entrar ni siquiera una segunda
-  // columna. Con 1fr el conteo usa el mínimo real, así entran más
-  // tarjetas por fila de forma confiable — pedido explícito: al menos 2.
-  const colMin = (mostrarDNI || mostrarHonorarios) ? 280 : 260;
+  // columna. Con 1fr el conteo usa el mínimo real. Pedido explícito
+  // (corrige el intento anterior): todo el renglón —nombre, DNI, cargo y
+  // honorarios— tiene que entrar en una sola línea; se prioriza eso por
+  // sobre la cantidad de columnas, así que el mínimo vuelve a ser ancho
+  // y, según el ancho real de impresión, pueden entrar 1 o 2 por fila.
+  const colMin = (mostrarDNI || mostrarHonorarios) ? 490 : 380;
   const cssCardsAut = `<style>
     .gridAut{display:grid;grid-template-columns:repeat(auto-fill,minmax(${colMin}px,1fr));gap:8px;margin-bottom:12px;justify-content:start}
     .cardAut{border:.5px solid #ddd;border-radius:6px;background:#fff;page-break-inside:avoid}
@@ -23226,15 +23229,13 @@ function _construirReporteAutoridades(selEmp, verHistorial, ocultarSuplentes, oc
     .cardAut-hlbls{display:flex;gap:14px;flex-shrink:0}
     .cardAut-hlbl{font-size:5.5pt;color:#6a8bb3;font-weight:700;text-transform:uppercase;letter-spacing:.04em;line-height:1.3;min-width:62px;text-align:center}
     .cardAut-b{padding:4px 10px 6px}
-    .cardAut-row{display:flex;justify-content:space-between;align-items:baseline;padding:4px 0;border-bottom:.5px solid #f0f0f0;gap:8px;flex-wrap:wrap}
+    /* Pedido explícito: todo el renglón (nombre + DNI/cargo/honorarios)
+       en una sola línea, nunca partido en dos — por eso nowrap acá y en
+       .cardAut-n, en vez de dejar que .cardAut-fields baje de línea. */
+    .cardAut-row{display:flex;justify-content:space-between;align-items:baseline;padding:4px 0;border-bottom:.5px solid #f0f0f0;gap:8px;flex-wrap:nowrap}
     .cardAut-row:last-child{border-bottom:none}
-    /* Pedido explícito: el nombre nunca se parte en dos líneas — si la
-       tarjeta es angosta, lo que baja a una segunda línea es el grupo de
-       datos (cargo/DNI/honorarios), no el nombre (.cardAut-row ya envuelve
-       por flex-wrap). Sin flex:1 ni min-width:0 para que el ancho natural
-       del nombre decida cuándo hace falta ese salto de línea. */
-    .cardAut-n{font-size:9pt;color:#111;font-family:'Source Sans 3',Arial,sans-serif;white-space:nowrap}
-    .cardAut-fields{display:flex;gap:14px}
+    .cardAut-n{font-size:9pt;color:#111;font-family:'Source Sans 3',Arial,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+    .cardAut-fields{display:flex;gap:14px;flex-shrink:0}
     .cardAut-val{font-size:7.5pt;color:#777;font-family:IBM Plex Mono,Courier New,monospace;font-weight:700;white-space:nowrap;min-width:62px;text-align:center}
   </style>`;
 
