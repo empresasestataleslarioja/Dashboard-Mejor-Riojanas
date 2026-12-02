@@ -8940,6 +8940,8 @@ function _rptBalanceDesdeDOM() {
   const cardBg  = cv('--s1')   || (isDark ? '#1a1f2e' : '#ffffff');
   const bdCol   = cv('--bd')   || (isDark ? '#2d3748' : '#e5e7eb');
   const textCol = cv('--text') || (isDark ? '#e2e8f0' : '#111');
+  const accCol  = cv('--acc')  || '#1a3a8f';
+  const acc2Col = cv('--acc2') || '#0d1b4b';
 
   // Snapshot canvas elements as data URIs before cloning
   const contentEl = document.getElementById('bal-content');
@@ -9001,30 +9003,30 @@ function _rptBalanceDesdeDOM() {
   const titulo = (b.empresa || '') + (b.periodo ? '  ·  ' + b.periodo : '');
 
   const header = `<div style="
-      background:linear-gradient(135deg,#0d1b4b 0%,#1a3a8f 60%,#1565c0 100%);
-      color:#fff;padding:24px 28px;border-radius:10px;margin-bottom:18px;
-      box-shadow:0 4px 18px rgba(21,101,192,.25);
+      background:${acc2Col}16;border-bottom:3px solid ${accCol};
+      color:${textCol};padding:24px 28px;border-radius:10px;margin-bottom:18px;
+      box-shadow:0 2px 10px rgba(0,0,0,.08);
       display:flex;align-items:flex-start;justify-content:space-between;gap:16px">
     <div style="flex:1">
-      <div style="display:inline-block;background:rgba(255,255,255,.15);color:rgba(255,255,255,.9);
+      <div style="display:inline-block;background:${textCol}10;color:${textCol}99;
         font-size:8px;font-family:monospace;letter-spacing:.1em;padding:3px 8px;border-radius:20px;margin-bottom:10px">
         EMPRESAS ESTATALES · PROVINCIA DE LA RIOJA
       </div>
       <div style="font-size:20px;font-weight:700;font-family:monospace;margin-bottom:5px">${b.empresa || ''}</div>
-      <div style="font-size:10px;color:rgba(255,255,255,.65);font-family:monospace;letter-spacing:.05em;margin-bottom:10px">
+      <div style="font-size:10px;color:${textCol}99;font-family:monospace;letter-spacing:.05em;margin-bottom:10px">
         ANÁLISIS DE BALANCE
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-        <span style="background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);
-          color:#fff;font-family:monospace;font-size:10px;padding:3px 10px;border-radius:4px">
+        <span style="background:${textCol}0d;border:1px solid ${textCol}22;
+          color:${textCol};font-family:monospace;font-size:10px;padding:3px 10px;border-radius:4px">
           ▶ Ejercicio ${b.periodo || ''}
         </span>
-        <span style="margin-left:auto;color:rgba(255,255,255,.45);font-size:9px;font-family:monospace">${fecha}</span>
+        <span style="margin-left:auto;color:${textCol}99;font-size:9px;font-family:monospace">${fecha}</span>
       </div>
     </div>
-    <div style="display:flex;align-items:center;gap:10px;flex-shrink:0;color:#fff">
+    <div style="display:flex;align-items:center;gap:10px;flex-shrink:0;color:${textCol}">
       ${_svgLaRioja(44)}
-      <div style="width:1px;height:38px;background:rgba(255,255,255,.3)"></div>
+      <div style="width:1px;height:38px;background:${textCol}30"></div>
       ${_svgMejorRiojanas(38)}
     </div>
   </div>`;
@@ -9155,12 +9157,12 @@ function _rptClasificacionBalances() {
   *{box-sizing:border-box;margin:0;padding:0}
   body{font-family:'Source Sans 3','Segoe UI',Arial,sans-serif;background:#eef0f5;color:#2c2c3a;font-size:11.5px}
   .page{max-width:980px;margin:0 auto;padding:28px 24px}
-  .header{background:linear-gradient(135deg,#0d1b4b 0%,#1a3a8f 60%,#1565c0 100%);
-    color:#fff;padding:28px 32px;border-radius:10px;margin-bottom:22px;box-shadow:0 4px 18px rgba(21,101,192,.25)}
-  .header .badge{display:inline-block;background:rgba(255,255,255,.15);color:rgba(255,255,255,.9);
+  .header{background:#1a3a8f16;border-bottom:3px solid #1a3a8f;
+    color:#0d1b4b;padding:28px 32px;border-radius:10px;margin-bottom:22px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+  .header .badge{display:inline-block;background:#0d1b4b10;color:#0d1b4b99;
     font-size:8px;font-family:IBM Plex Mono,Courier New,monospace;letter-spacing:.1em;padding:3px 8px;border-radius:20px;margin-bottom:10px}
   .header h1{font-size:20px;font-weight:700;font-family:IBM Plex Mono,Courier New,monospace;margin-bottom:4px}
-  .header .sub{font-size:10px;color:rgba(255,255,255,.65);font-family:IBM Plex Mono,Courier New,monospace}
+  .header .sub{font-size:10px;color:#0d1b4b99;font-family:IBM Plex Mono,Courier New,monospace}
   .summary{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-bottom:22px}
   .sum-card{background:#fff;border-radius:8px;padding:14px 18px;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.06)}
   .sum-card .num{font-size:28px;font-weight:700;font-family:IBM Plex Mono,Courier New,monospace;margin:4px 0;white-space:nowrap}
@@ -9171,8 +9173,8 @@ function _rptClasificacionBalances() {
   .card{background:#fff;border-radius:8px;border:1px solid #e3e6f0;padding:0;margin-bottom:14px;
     box-shadow:0 1px 4px rgba(0,0,0,.05);overflow:hidden}
   table{width:100%;border-collapse:collapse}
-  thead tr{background:linear-gradient(135deg,#0d1b4b,#1a3a8f)}
-  thead th{color:#fff;padding:9px 12px;text-align:left;font-family:IBM Plex Mono,Courier New,monospace;font-size:8.5px;letter-spacing:.06em;font-weight:700}
+  thead tr{background:#1a3a8f16;border-bottom:2px solid #1a3a8f}
+  thead th{color:#0d1b4b;padding:9px 12px;text-align:left;font-family:IBM Plex Mono,Courier New,monospace;font-size:8.5px;letter-spacing:.06em;font-weight:700}
   thead th:not(:first-child){text-align:right}
   thead th:nth-child(4),thead th:nth-child(6){text-align:center}
   .alert{margin-top:16px;padding:10px 14px;background:#fff8e1;border:1px solid #ffe082;border-radius:6px;
@@ -9181,8 +9183,8 @@ function _rptClasificacionBalances() {
     color:#aaa;font-size:8px;font-family:IBM Plex Mono,Courier New,monospace;margin-top:16px}
   @media print{
     body{background:#fff}.page{padding:10px 10px 10px 42px}
-    .header{background:#1a3a8f !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    .logos-area{color:#fff !important}
+    .header{background:#1a3a8f16 !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .logos-area{color:#0d1b4b !important}
   }
 </style>
 </head>
@@ -9355,16 +9357,16 @@ function _rptBalanceEstado() {
   *{box-sizing:border-box;margin:0;padding:0}
   body{font-family:'Source Sans 3','Segoe UI',Arial,sans-serif;background:#f0f2f8;color:#1e1e2d;font-size:11.5px}
   .page{max-width:1020px;margin:0 auto;padding:28px 20px}
-  .header{background:linear-gradient(135deg,#0d1b4b 0%,#1a3a8f 60%,#1565c0 100%);
-    color:#fff;padding:26px 30px 22px;border-radius:10px;margin-bottom:20px;
-    box-shadow:0 4px 18px rgba(21,101,192,.25)}
+  .header{background:#1a3a8f16;border-bottom:3px solid #1a3a8f;
+    color:#0d1b4b;padding:26px 30px 22px;border-radius:10px;margin-bottom:20px;
+    box-shadow:0 2px 10px rgba(0,0,0,.08)}
   .header-inner{display:flex;align-items:flex-start;justify-content:space-between;gap:20px}
   .header h1{font-size:18px;font-weight:700;margin-bottom:5px}
-  .header .sub{font-size:9.5px;color:rgba(255,255,255,.6);letter-spacing:.05em;margin-bottom:10px}
-  .badge{display:inline-block;background:rgba(255,255,255,.13);color:#fff;
+  .header .sub{font-size:9.5px;color:#0d1b4b99;letter-spacing:.05em;margin-bottom:10px}
+  .badge{display:inline-block;background:#0d1b4b10;color:#0d1b4b;
     font-size:8px;font-family:IBM Plex Mono,Courier New,monospace;letter-spacing:.1em;padding:3px 9px;border-radius:20px;
-    border:1px solid rgba(255,255,255,.2);margin-right:6px}
-  .logos-area{display:flex;align-items:center;gap:10px;color:#fff;flex-shrink:0;opacity:.9}
+    border:1px solid #0d1b4b22;margin-right:6px}
+  .logos-area{display:flex;align-items:center;gap:10px;color:#0d1b4b;flex-shrink:0;opacity:.9}
   .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
   .kpi{background:#fff;border-radius:8px;border:1px solid #e3e6f0;padding:14px 16px;
     text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.05)}
@@ -9385,8 +9387,8 @@ function _rptBalanceEstado() {
   .footer{text-align:center;margin-top:20px;font-size:8px;color:#bbb;font-family:IBM Plex Mono,Courier New,monospace}
   @media print{
     body{background:#fff}.page{padding:8px 10px 8px 42px}.card{break-inside:avoid}
-    .header{background:#1a3a8f !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    .logos-area{color:#fff !important}
+    .header{background:#1a3a8f16 !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .logos-area{color:#0d1b4b !important}
   }
 </style>
 </head>
@@ -9567,16 +9569,16 @@ function _rptBalanceIntegral() {
   *{box-sizing:border-box;margin:0;padding:0}
   body{font-family:'Source Sans 3','Segoe UI',Arial,sans-serif;background:#f0f2f8;color:#1e1e2d;font-size:11.5px}
   .page{max-width:1020px;margin:0 auto;padding:28px 20px}
-  .header{background:linear-gradient(135deg,#0d1b4b 0%,#1a3a8f 60%,#1565c0 100%);
-    color:#fff;padding:26px 30px 22px;border-radius:10px;margin-bottom:20px;
-    box-shadow:0 4px 18px rgba(21,101,192,.25)}
+  .header{background:#1a3a8f16;border-bottom:3px solid #1a3a8f;
+    color:#0d1b4b;padding:26px 30px 22px;border-radius:10px;margin-bottom:20px;
+    box-shadow:0 2px 10px rgba(0,0,0,.08)}
   .header-inner{display:flex;align-items:flex-start;justify-content:space-between;gap:20px}
   .header h1{font-size:20px;font-weight:700;margin-bottom:6px}
-  .header .sub{font-size:9.5px;color:rgba(255,255,255,.65);letter-spacing:.05em;margin-bottom:12px}
+  .header .sub{font-size:9.5px;color:#0d1b4b99;letter-spacing:.05em;margin-bottom:12px}
   .header .badges{display:flex;gap:8px;flex-wrap:wrap}
-  .badge{display:inline-block;background:rgba(255,255,255,.13);color:#fff;
-    font-size:8px;font-family:IBM Plex Mono,Courier New,monospace;letter-spacing:.1em;padding:3px 9px;border-radius:20px;border:1px solid rgba(255,255,255,.2)}
-  .logos-area{display:flex;align-items:center;gap:10px;color:#fff;flex-shrink:0;opacity:.9}
+  .badge{display:inline-block;background:#0d1b4b10;color:#0d1b4b;
+    font-size:8px;font-family:IBM Plex Mono,Courier New,monospace;letter-spacing:.1em;padding:3px 9px;border-radius:20px;border:1px solid #0d1b4b22}
+  .logos-area{display:flex;align-items:center;gap:10px;color:#0d1b4b;flex-shrink:0;opacity:.9}
   .resumen-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px}
   .res-card{background:#fff;border-radius:8px;border:1px solid #e3e6f0;
     padding:14px 18px;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.05)}
@@ -9597,8 +9599,8 @@ function _rptBalanceIntegral() {
   .footer{text-align:center;margin-top:24px;font-size:8px;color:#bbb;font-family:IBM Plex Mono,Courier New,monospace;padding-bottom:10px}
   @media print{
     body{background:#fff}.page{padding:10px 12px 10px 42px}.emp-block{break-inside:avoid}
-    .header{background:#1a3a8f !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    .logos-area{color:#fff !important}
+    .header{background:#1a3a8f16 !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .logos-area{color:#0d1b4b !important}
   }
 </style>
 </head>
@@ -9847,16 +9849,16 @@ function _rptResultadosEjercicio() {
   *{box-sizing:border-box;margin:0;padding:0}
   body{font-family:'Source Sans 3','Segoe UI',Arial,sans-serif;background:#f0f2f8;color:#1e1e2d;font-size:11.5px}
   .page{max-width:1020px;margin:0 auto;padding:28px 20px}
-  .header{background:linear-gradient(135deg,#0d1b4b 0%,#1a3a8f 60%,#1565c0 100%);
-    color:#fff;padding:26px 30px 22px;border-radius:10px;margin-bottom:20px;
-    box-shadow:0 4px 18px rgba(21,101,192,.25)}
+  .header{background:#1a3a8f16;border-bottom:3px solid #1a3a8f;
+    color:#0d1b4b;padding:26px 30px 22px;border-radius:10px;margin-bottom:20px;
+    box-shadow:0 2px 10px rgba(0,0,0,.08)}
   .header-inner{display:flex;align-items:flex-start;justify-content:space-between;gap:20px}
   .header h1{font-size:18px;font-weight:700;margin-bottom:5px}
-  .header .sub{font-size:9.5px;color:rgba(255,255,255,.6);letter-spacing:.05em;margin-bottom:10px}
-  .badge{display:inline-block;background:rgba(255,255,255,.13);color:#fff;
+  .header .sub{font-size:9.5px;color:#0d1b4b99;letter-spacing:.05em;margin-bottom:10px}
+  .badge{display:inline-block;background:#0d1b4b10;color:#0d1b4b;
     font-size:8px;font-family:IBM Plex Mono,Courier New,monospace;letter-spacing:.1em;padding:3px 9px;border-radius:20px;
-    border:1px solid rgba(255,255,255,.2);margin-right:6px}
-  .logos-area{display:flex;align-items:center;gap:10px;color:#fff;flex-shrink:0;opacity:.9}
+    border:1px solid #0d1b4b22;margin-right:6px}
+  .logos-area{display:flex;align-items:center;gap:10px;color:#0d1b4b;flex-shrink:0;opacity:.9}
   .filtro-bar{display:flex;align-items:center;gap:10px;padding:12px 16px;background:#fff;
     border:1px solid #e3e6f0;border-radius:8px;margin-bottom:16px;box-shadow:0 1px 4px rgba(0,0,0,.05)}
   .filtro-bar label{font-size:9px;color:#6b7280;text-transform:uppercase;letter-spacing:.08em;font-weight:700}
@@ -9880,8 +9882,8 @@ function _rptResultadosEjercicio() {
   .footer{text-align:center;margin-top:20px;font-size:8px;color:#bbb;font-family:IBM Plex Mono,Courier New,monospace}
   @media print{
     body{background:#fff}.page{padding:8px 10px 8px 42px}.card{break-inside:avoid}
-    .header{background:#1a3a8f !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    .logos-area{color:#fff !important}
+    .header{background:#1a3a8f16 !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .logos-area{color:#0d1b4b !important}
     .filtro-bar{display:none}
   }
 </style>
@@ -19641,10 +19643,10 @@ function _rptFlujoIndividual() {
   *{box-sizing:border-box;margin:0;padding:0}
   body{font-family:'Source Sans 3',Arial,sans-serif;background:#eef0f5;color:#222;font-size:10.5px}
   .page{max-width:960px;margin:0 auto;padding:24px;background:#fff}
-  .header{background:#1a3a8f;color:#fff;padding:20px 24px;border-radius:4px;margin-bottom:18px;position:relative}
+  .header{background:#1a3a8f16;border-bottom:3px solid #1a3a8f;color:#0d1b4b;padding:20px 24px;border-radius:4px;margin-bottom:18px;position:relative}
   .header h1{font-size:18px;font-family:IBM Plex Mono,Courier New,monospace;margin-bottom:4px}
   .header .sub{font-size:10px;opacity:.75;font-family:IBM Plex Mono,Courier New,monospace;letter-spacing:.08em}
-  .header .period{margin-top:10px;display:inline-block;background:rgba(255,255,255,.18);
+  .header .period{margin-top:10px;display:inline-block;background:#0d1b4b12;
     padding:4px 12px;border-radius:3px;font-size:11px;font-family:IBM Plex Mono,Courier New,monospace}
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:16px}
   .kpi{padding:10px 14px;border:1px solid #e0e0e0;border-radius:4px;border-top:3px solid #ccc}
@@ -19656,10 +19658,10 @@ function _rptFlujoIndividual() {
   .footer{margin-top:18px;padding-top:10px;border-top:1px solid #ddd;
     display:flex;justify-content:space-between;font-size:7.5px;color:#999;font-family:IBM Plex Mono,Courier New,monospace}
   @media print{body{background:#fff}.page{padding:10px 10px 10px 42px}
-    .header{-webkit-print-color-adjust:exact;print-color-adjust:exact;color:#fff !important}}
+    .header{-webkit-print-color-adjust:exact;print-color-adjust:exact;color:#0d1b4b !important}}
 </style></head><body><div class="page">
   <div class="header">
-    <div style="position:absolute;top:14px;right:20px">${_membrete({height:32, color:'#fff', sepColor:'rgba(255,255,255,.35)'})}</div>
+    <div style="position:absolute;top:14px;right:20px">${_membrete({height:32, color:'#0d1b4b', sepColor:'rgba(13,27,75,.3)'})}</div>
     <div style="font-size:8px;opacity:.6;font-family:IBM Plex Mono,Courier New,monospace;letter-spacing:.1em;margin-bottom:8px">EMPRESAS ESTATALES · PROVINCIA DE LA RIOJA</div>
     <h1>${f.empresa}</h1>
     <div class="sub">FLUJO DE FONDOS · ${(f.tipo||'').toUpperCase()}</div>
@@ -19699,10 +19701,10 @@ function _rptFlujoIndividual() {
 
   <div class="sec">Detalle de rubros</div>
   <table>
-    <thead><tr style="background:#1a3a8f">
-      <th style="padding:6px 10px;text-align:left;font-size:8px;color:#fff;border:1px solid #1a3a8f">Concepto</th>
+    <thead><tr style="background:#1a3a8f16">
+      <th style="padding:6px 10px;text-align:left;font-size:8px;color:#0d1b4b;border:1px solid #1a3a8f33;border-bottom:2px solid #1a3a8f">Concepto</th>
       ${mesHeaders}
-      <th style="padding:6px 10px;text-align:right;font-size:8px;color:#fff;border:1px solid #1a3a8f;background:#0d2566">TOTAL</th>
+      <th style="padding:6px 10px;text-align:right;font-size:8px;color:#0d1b4b;border:1px solid #1a3a8f33;border-bottom:2px solid #1a3a8f;background:#1a3a8f22">TOTAL</th>
     </tr></thead>
     <tbody>${filas}</tbody>
   </table>
@@ -26271,9 +26273,9 @@ function _informeEjecutivoRender(emp) {
     };
 
     const nCols = 1 + bals.length + (bals.length > 1 ? 1 : 0);
-    const thL = `style="background:#2c3e50;color:#fff;padding:5px 8px;text-align:left;font-size:8pt"`;
-    const thR = `style="background:#2c3e50;color:#fff;padding:5px 8px;text-align:right;font-size:8pt;white-space:nowrap"`;
-    const thC = `style="background:#2c3e50;color:#fff;padding:5px 8px;text-align:center;font-size:8pt;white-space:nowrap"`;
+    const thL = `style="background:#1a3a8f16;border-bottom:2px solid #1a3a8f;color:#0d1b4b;padding:5px 8px;text-align:left;font-size:8pt"`;
+    const thR = `style="background:#1a3a8f16;border-bottom:2px solid #1a3a8f;color:#0d1b4b;padding:5px 8px;text-align:right;font-size:8pt;white-space:nowrap"`;
+    const thC = `style="background:#1a3a8f16;border-bottom:2px solid #1a3a8f;color:#0d1b4b;padding:5px 8px;text-align:center;font-size:8pt;white-space:nowrap"`;
 
     // ── Chips de resumen ejecutivo ─────────────────────────────────────────────
     const chipDefs = [
@@ -26752,7 +26754,7 @@ function _informeEjecutivoRender(emp) {
   const css = `
     *, *::before, *::after { box-sizing: border-box; }
     body { font-family: 'Source Sans 3', 'Segoe UI', Arial, sans-serif; font-size: 10.5pt; color: #1a1a2e; margin: 0; background: #fff; }
-    .ie-portada { background: #1a3a8f; color: #fff; padding: 28px 40px 20px; }
+    .ie-portada { background: #1a3a8f16; border-bottom: 3px solid #1a3a8f; color: #0d1b4b; padding: 28px 40px 20px; }
     .ie-portada h1 { margin: 0 0 4px; font-size: 22pt; letter-spacing: .01em; }
     .ie-portada .ie-sub { font-size: 9.5pt; opacity: .75; }
     .ie-kpi-strip { display: flex; gap: 0; border-top: 3px solid #e8ecf4; border-bottom: 3px solid #e8ecf4; margin-bottom: 0; }
@@ -26764,7 +26766,7 @@ function _informeEjecutivoRender(emp) {
     h2.ie-h2 { font-size: 11pt; color: #1a3a8f; border-bottom: 2px solid #1a3a8f; padding-bottom: 3px; margin: 28px 0 10px; text-transform: uppercase; letter-spacing: .07em; }
     h3.ie-h3 { font-size: 9.5pt; color: #1a3a8f; margin: 14px 0 5px; font-weight: 700; }
     .ie-tabla { width: 100%; border-collapse: collapse; font-size: 9pt; margin-bottom: 10px; }
-    .ie-tabla th { background: #1a3a8f; color: #fff; padding: 5px 8px; text-align: left; font-weight: 600; font-size: 7.5pt; text-transform: uppercase; letter-spacing: .05em; }
+    .ie-tabla th { background: #1a3a8f16; border-bottom: 2px solid #1a3a8f; color: #0d1b4b; padding: 5px 8px; text-align: left; font-weight: 600; font-size: 7.5pt; text-transform: uppercase; letter-spacing: .05em; }
     .ie-tabla td { padding: 4px 8px; border-bottom: 1px solid #eaeef5; vertical-align: middle; }
     .ie-tabla tr:nth-child(even) td { background: #f7f8fc; }
     .ie-tr-bold td { font-weight: 700; background: #eef2fb !important; border-top: 1px solid #c5cfe8; }
@@ -26814,9 +26816,9 @@ function _informeEjecutivoRender(emp) {
         <h1>${emp}</h1>
         <div class="ie-sub">${ruboLbl} · Informe Ejecutivo · ${hoy}</div>
       </div>
-      <div style="display:flex;align-items:center;gap:10px;flex-shrink:0;color:#fff">
+      <div style="display:flex;align-items:center;gap:10px;flex-shrink:0;color:#0d1b4b">
         ${_svgLaRioja(42)}
-        <div style="width:1px;height:36px;background:rgba(255,255,255,.3)"></div>
+        <div style="width:1px;height:36px;background:rgba(13,27,75,.3)"></div>
         ${_svgMejorRiojanas(36)}
       </div>
     </div>
@@ -26981,7 +26983,7 @@ function informeEstadoERProvisorio(empFiltro) {
   const css2 = `
     *, *::before, *::after { box-sizing:border-box; margin:0; padding:0; }
     body { font-family:'Source Sans 3','Segoe UI',Arial,sans-serif; font-size:10pt; color:#1a1a2e; background:#fff; }
-    .portada { background:#6d3a9c; color:#fff; padding:22px 36px 18px; }
+    .portada { background:#6d3a9c16; border-bottom:3px solid #6d3a9c; color:#3d2057; padding:22px 36px 18px; }
     .portada h1 { font-size:18pt; margin:0 0 4px; }
     .portada .sub { font-size:9pt; opacity:.8; }
     .body { padding:0 28px 28px; }
@@ -26993,7 +26995,7 @@ function informeEstadoERProvisorio(empFiltro) {
     .sub2 { font-size:7.5pt; color:#999; margin:-8px 0 6px; }
     h2.sec { font-size:10pt; color:#6d3a9c; border-bottom:2px solid #6d3a9c; padding-bottom:3px; margin:22px 0 8px; text-transform:uppercase; letter-spacing:.06em; }
     table.t { width:100%; border-collapse:collapse; font-size:8.5pt; margin-bottom:12px; }
-    table.t th { background:#6d3a9c; color:#fff; padding:5px 8px; text-align:left; font-size:7.5pt; text-transform:uppercase; letter-spacing:.04em; }
+    table.t th { background:#6d3a9c16; border-bottom:2px solid #6d3a9c; color:#3d2057; padding:5px 8px; text-align:left; font-size:7.5pt; text-transform:uppercase; letter-spacing:.04em; }
     table.t th.r { text-align:center; }
     table.t td { padding:5px 8px; border-bottom:1px solid #eee; vertical-align:middle; }
     table.t tr:nth-child(even) td { background:#f9f5ff; }
@@ -27119,9 +27121,9 @@ function informeEstadoERProvisorio(empFiltro) {
         <h1>ER Provisorio — Estado de Presentación</h1>
         <div class="sub">${empFiltro ? empFiltro + ' · ' : 'Todas las empresas · '}${hoy}</div>
       </div>
-      <div style="display:flex;align-items:center;gap:10px;flex-shrink:0;color:#fff">
+      <div style="display:flex;align-items:center;gap:10px;flex-shrink:0;color:#3d2057">
         ${_svgLaRioja(38)}
-        <div style="width:1px;height:32px;background:rgba(255,255,255,.3)"></div>
+        <div style="width:1px;height:32px;background:rgba(61,32,87,.3)"></div>
         ${_svgMejorRiojanas(32)}
       </div>
     </div>
