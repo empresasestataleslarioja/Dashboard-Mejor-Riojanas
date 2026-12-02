@@ -23151,9 +23151,9 @@ function _construirReporteAutoridades(selEmp, verHistorial, ocultarSuplentes, oc
     return `<div class="cardAut-row">
       <span class="cardAut-n">${a.nombre || ''}</span>
       <div class="cardAut-fields">
-        ${mostrarDNI ? `<span class="cardAut-val" style="width:70px">${a.dni ? _fmtDNI(a.dni) : '—'}</span>` : ''}
-        <span class="cardAut-val" style="width:110px">${a.cargo || '—'}</span>
-        ${mostrarHonorarios ? `<span class="cardAut-val" style="width:62px;color:${honorColor}">${honorValor}</span>` : ''}
+        ${mostrarDNI ? `<span class="cardAut-val" style="width:56px">${a.dni ? _fmtDNI(a.dni) : '—'}</span>` : ''}
+        <span class="cardAut-val" style="width:84px">${a.cargo || '—'}</span>
+        ${mostrarHonorarios ? `<span class="cardAut-val" style="width:42px;color:${honorColor}">${honorValor}</span>` : ''}
       </div>
     </div>`;
   };
@@ -23165,9 +23165,9 @@ function _construirReporteAutoridades(selEmp, verHistorial, ocultarSuplentes, oc
   // distinto al de la etiqueta del encabezado, centrando cada uno
   // dentro de una caja de tamaño diferente y desalineándolos.
   const headerLabels = `<div class="cardAut-hlbls">
-      ${mostrarDNI ? '<span class="cardAut-hlbl" style="width:70px">DNI</span>' : ''}
-      <span class="cardAut-hlbl" style="width:110px">Cargo</span>
-      ${mostrarHonorarios ? '<span class="cardAut-hlbl" style="width:62px">Percibe<br>honorarios</span>' : ''}
+      ${mostrarDNI ? '<span class="cardAut-hlbl" style="width:56px">DNI</span>' : ''}
+      <span class="cardAut-hlbl" style="width:84px">Cargo</span>
+      ${mostrarHonorarios ? '<span class="cardAut-hlbl" style="width:42px">Percibe<br>honorarios</span>' : ''}
     </div>`;
 
   let cardsHtml;
@@ -23215,34 +23215,32 @@ function _construirReporteAutoridades(selEmp, verHistorial, ocultarSuplentes, oc
         </div>`;
   }
 
-  // Con DNI y/o Honorarios la fila es más larga (nombre+DNI, cargo, SI/NO)
-  // — tarjetas más angostas quedaban apretadas; con cualquiera de los dos
-  // activado se usan columnas más anchas para que entre todo cómodo.
-  // Máximo de columna bajado a un valor FLEXIBLE (1fr, antes 460px fijo):
-  // con un máximo fijo, Chrome cuenta cuántas columnas entran usando ESE
-  // máximo (no el mínimo) — con el margen izquierdo extra para archivo
-  // físico, eso hacía que dejara de entrar ni siquiera una segunda
-  // columna. Con 1fr el conteo usa el mínimo real. Pedido explícito
-  // (corrige el intento anterior): todo el renglón —nombre, DNI, cargo y
-  // honorarios— tiene que entrar en una sola línea; se prioriza eso por
-  // sobre la cantidad de columnas, así que el mínimo vuelve a ser ancho
-  // y, según el ancho real de impresión, pueden entrar 1 o 2 por fila.
-  const colMin = (mostrarDNI || mostrarHonorarios) ? 490 : 380;
+  // Pedido explícito: que entren 3 tarjetas por fila (o 2 si el espacio
+  // real lo complica), sin partir el renglón en dos líneas. Ancho mínimo
+  // de columna bajado para que quepan varias por fila; tipografía y
+  // anchos de columna (DNI/Cargo/Honorarios) un poco más chicos para que
+  // nombre + datos entren en ese ancho menor. El máximo sigue siendo
+  // FLEXIBLE (1fr, no un px fijo): con un máximo fijo, Chrome cuenta
+  // cuántas columnas entran usando ESE máximo en vez del mínimo real,
+  // lo que podía dejar entrar menos columnas de las que en realidad caben.
+  const colMin = 300;
   const cssCardsAut = `<style>
     .gridAut{display:grid;grid-template-columns:repeat(auto-fill,minmax(${colMin}px,1fr));gap:8px;margin-bottom:12px;justify-content:start}
     .cardAut{border:.5px solid #ddd;border-radius:6px;background:#fff;page-break-inside:avoid}
-    .cardAut-h{background:#f0f4fb;border-bottom:1px solid #d7e3f5;padding:7px 10px;font-weight:700;font-size:9pt;color:#185fa5;font-family:'Source Sans 3',Arial,sans-serif;display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
-    .cardAut-hlbls{display:flex;gap:14px;flex-shrink:0}
-    .cardAut-hlbl{font-size:5.5pt;color:#6a8bb3;font-weight:700;text-transform:uppercase;letter-spacing:.04em;line-height:1.3;min-width:62px;text-align:center}
-    .cardAut-b{padding:4px 10px 6px}
+    .cardAut-h{background:#f0f4fb;border-bottom:1px solid #d7e3f5;padding:6px 8px;font-weight:700;font-size:8.5pt;color:#185fa5;font-family:'Source Sans 3',Arial,sans-serif;display:flex;justify-content:space-between;align-items:flex-end;gap:8px}
+    .cardAut-hlbls{display:flex;gap:8px;flex-shrink:0}
+    .cardAut-hlbl{font-size:5pt;color:#6a8bb3;font-weight:700;text-transform:uppercase;letter-spacing:.03em;line-height:1.3;text-align:center}
+    .cardAut-b{padding:3px 8px 5px}
     /* Pedido explícito: todo el renglón (nombre + DNI/cargo/honorarios)
        en una sola línea, nunca partido en dos — por eso nowrap acá y en
-       .cardAut-n, en vez de dejar que .cardAut-fields baje de línea. */
-    .cardAut-row{display:flex;justify-content:space-between;align-items:baseline;padding:4px 0;border-bottom:.5px solid #f0f0f0;gap:8px;flex-wrap:nowrap}
+       .cardAut-n, en vez de dejar que .cardAut-fields baje de línea. El
+       "…" es el último recurso, solo para un nombre excepcionalmente
+       largo que ni así entre. */
+    .cardAut-row{display:flex;justify-content:space-between;align-items:baseline;padding:3px 0;border-bottom:.5px solid #f0f0f0;gap:6px;flex-wrap:nowrap}
     .cardAut-row:last-child{border-bottom:none}
-    .cardAut-n{font-size:9pt;color:#111;font-family:'Source Sans 3',Arial,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-    .cardAut-fields{display:flex;gap:14px;flex-shrink:0}
-    .cardAut-val{font-size:7.5pt;color:#777;font-family:IBM Plex Mono,Courier New,monospace;font-weight:700;white-space:nowrap;min-width:62px;text-align:center}
+    .cardAut-n{font-size:7.8pt;color:#111;font-family:'Source Sans 3',Arial,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+    .cardAut-fields{display:flex;gap:8px;flex-shrink:0}
+    .cardAut-val{font-size:6.8pt;color:#777;font-family:IBM Plex Mono,Courier New,monospace;font-weight:700;white-space:nowrap;text-align:center}
   </style>`;
 
   // En modo "vigentes" (el default), "Registros listados" y "Autoridades
