@@ -6271,6 +6271,26 @@ document.addEventListener('DOMContentLoaded', checkAuth);
   .panel.on    { display:block !important; padding:0 !important; }
   .panel-inner { padding:8px 0 !important; }
 
+  /* Si queda abierta la "Vista previa del reporte" (overlay con los
+     filtros Año/Desde-Hasta/Secciones) y se imprime con el atajo
+     Ctrl+P del navegador en vez del botón "🖨 Imprimir" de esa barra,
+     el navegador imprime esta página de atrás por default — pedido
+     explícito: que en ese caso imprima lo mismo que se ve filtrado en
+     la vista previa, no el panel sin filtrar. body._rpt-preview-open
+     la agrega/saca imprimirPanelActivo()/_cerrarVistaPrevia(); el
+     listener de "beforeprint" (ver más abajo, _rptAjustarAltoImpresion)
+     estira el iframe a la altura real de su contenido justo antes de
+     imprimir, para que no se recorte a lo que entra en una pantalla. */
+  body._rpt-preview-open .panel.on { display:none !important; }
+  body._rpt-preview-open #_rpt_overlay {
+    position:static !important; inset:auto !important; width:auto !important;
+    height:auto !important; display:block !important; z-index:auto !important;
+  }
+  body._rpt-preview-open #_rpt_overlay > div:first-child { display:none !important; } /* la barra de control */
+  body._rpt-preview-open #_rpt_iframe {
+    position:static !important; width:100% !important; border:none !important;
+  }
+
   /* ── Encabezado de impresión ────────────────────────────────────── */
   #print-header              { display:block !important; }
   #print-header > div        { text-align:right !important; width:100% !important; }
@@ -6994,7 +7014,29 @@ function _cerrarVistaPrevia() {
   var iframe = document.getElementById('_rpt_iframe');
   if (iframe) { iframe.src = 'about:blank'; }
   try { var blobUrl = overlay && overlay.dataset.blobUrl; if (blobUrl) URL.revokeObjectURL(blobUrl); } catch(e){}
+  document.body.classList.remove('_rpt-preview-open');
 }
+
+// Si la vista previa está abierta y se imprime con Ctrl+P (en vez del
+// botón "🖨 Imprimir" de la barra, que ya imprime el iframe en una
+// pestaña aparte con el alto correcto), el navegador termina imprimiendo
+// esta página de atrás — la regla "body._rpt-preview-open" de más arriba
+// hace que en ese caso muestre el iframe de la vista previa en vez del
+// panel sin filtrar, pero el iframe sigue necesitando su altura real
+// (no la de la ventana) para no recortarse a mitad del reporte. Se
+// ajusta justo antes de imprimir y se revierte después, para no romper
+// el layout en pantalla mientras tanto.
+window.addEventListener('beforeprint', function() {
+  if (!document.body.classList.contains('_rpt-preview-open')) return;
+  var iframe = document.getElementById('_rpt_iframe');
+  var doc = iframe && (iframe.contentDocument || iframe.contentWindow?.document);
+  if (!iframe || !doc || !doc.documentElement) return;
+  iframe.style.height = doc.documentElement.scrollHeight + 'px';
+});
+window.addEventListener('afterprint', function() {
+  var iframe = document.getElementById('_rpt_iframe');
+  if (iframe) iframe.style.height = '';
+});
 
 // Oculta/muestra en vivo, sobre el iframe de la vista previa, las secciones
 // que el usuario destilda en "Secciones" — se llama desde el onchange de
@@ -7345,6 +7387,15 @@ function imprimirPanelActivo() {
 
   // Mostrar overlay
   overlay.style.display = 'flex';
+  // Pedido explícito: si en vez del botón "🖨 Imprimir" de esta barra se
+  // usa el atajo Ctrl+P del navegador con la vista previa abierta,
+  // imprime la página principal (el panel de atrás, SIN los filtros
+  // Año/Desde-Hasta/Secciones aplicados acá), no lo que se ve en este
+  // iframe — confunde porque en pantalla sí se ve filtrado. Mientras la
+  // vista previa esté abierta, esta clase hace que la impresión directa
+  // del navegador (@media print general, ver más abajo) oculte los
+  // paneles de atrás y en cambio muestre/imprima este mismo iframe.
+  document.body.classList.add('_rpt-preview-open');
 }
 
 // ── SVGs institucionales — usados en todos los reportes ──────────
