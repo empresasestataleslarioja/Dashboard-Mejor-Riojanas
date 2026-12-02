@@ -19206,7 +19206,7 @@ function exportarFlujoExcel() {
 
   <!-- ENCABEZADO -->
   <div class="header">
-    <div style="position:absolute;top:14px;right:18px">${_membrete({height:22, color:'#fff', sepColor:'rgba(255,255,255,.35)'})}</div>
+    <div style="position:absolute;top:12px;right:18px">${_membrete({height:34, color:'#fff', sepColor:'rgba(255,255,255,.35)'})}</div>
     <div class="badge">EMPRESAS ESTATALES · PROVINCIA DE LA RIOJA</div>
     <h1>${fA.empresa}</h1>
     <div class="sub">INFORME DE FLUJO DE FONDOS${ipc?' · IPC acumulado '+ipc+'%'+(ipcManual>0?' (manual)':' (INDEC+REM)'):''}  </div>
@@ -19656,7 +19656,7 @@ function _rptFlujoIndividual() {
     .header{-webkit-print-color-adjust:exact;print-color-adjust:exact;color:#fff !important}}
 </style></head><body><div class="page">
   <div class="header">
-    <div style="position:absolute;top:16px;right:20px">${_membrete({height:20, color:'#fff', sepColor:'rgba(255,255,255,.35)'})}</div>
+    <div style="position:absolute;top:14px;right:20px">${_membrete({height:32, color:'#fff', sepColor:'rgba(255,255,255,.35)'})}</div>
     <div style="font-size:8px;opacity:.6;font-family:IBM Plex Mono,Courier New,monospace;letter-spacing:.1em;margin-bottom:8px">EMPRESAS ESTATALES · PROVINCIA DE LA RIOJA</div>
     <h1>${f.empresa}</h1>
     <div class="sub">FLUJO DE FONDOS · ${(f.tipo||'').toUpperCase()}</div>
