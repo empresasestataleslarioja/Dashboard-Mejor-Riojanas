@@ -23212,9 +23212,15 @@ function _construirReporteAutoridades(selEmp, verHistorial, ocultarSuplentes, oc
   // Con DNI y/o Honorarios la fila es más larga (nombre+DNI, cargo, SI/NO)
   // — tarjetas más angostas quedaban apretadas; con cualquiera de los dos
   // activado se usan columnas más anchas para que entre todo cómodo.
-  const colMin = (mostrarDNI || mostrarHonorarios) ? 380 : 320;
+  // Máximo de columna bajado a un valor FLEXIBLE (1fr, antes 460px fijo):
+  // con un máximo fijo, Chrome cuenta cuántas columnas entran usando ESE
+  // máximo (no el mínimo) — con el margen izquierdo extra para archivo
+  // físico, eso hacía que dejara de entrar ni siquiera una segunda
+  // columna. Con 1fr el conteo usa el mínimo real, así entran más
+  // tarjetas por fila de forma confiable — pedido explícito: al menos 2.
+  const colMin = (mostrarDNI || mostrarHonorarios) ? 280 : 260;
   const cssCardsAut = `<style>
-    .gridAut{display:grid;grid-template-columns:repeat(auto-fill,minmax(${colMin}px,460px));gap:10px;margin-bottom:12px;justify-content:start}
+    .gridAut{display:grid;grid-template-columns:repeat(auto-fill,minmax(${colMin}px,1fr));gap:8px;margin-bottom:12px;justify-content:start}
     .cardAut{border:.5px solid #ddd;border-radius:6px;background:#fff;page-break-inside:avoid}
     .cardAut-h{background:#f0f4fb;border-bottom:1px solid #d7e3f5;padding:7px 10px;font-weight:700;font-size:9pt;color:#185fa5;font-family:'Source Sans 3',Arial,sans-serif;display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
     .cardAut-hlbls{display:flex;gap:14px;flex-shrink:0}
