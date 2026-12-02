@@ -23228,7 +23228,12 @@ function _construirReporteAutoridades(selEmp, verHistorial, ocultarSuplentes, oc
     .cardAut-b{padding:4px 10px 6px}
     .cardAut-row{display:flex;justify-content:space-between;align-items:baseline;padding:4px 0;border-bottom:.5px solid #f0f0f0;gap:8px;flex-wrap:wrap}
     .cardAut-row:last-child{border-bottom:none}
-    .cardAut-n{font-size:9pt;color:#111;font-family:'Source Sans 3',Arial,sans-serif;flex:1;min-width:0}
+    /* Pedido explícito: el nombre nunca se parte en dos líneas — si la
+       tarjeta es angosta, lo que baja a una segunda línea es el grupo de
+       datos (cargo/DNI/honorarios), no el nombre (.cardAut-row ya envuelve
+       por flex-wrap). Sin flex:1 ni min-width:0 para que el ancho natural
+       del nombre decida cuándo hace falta ese salto de línea. */
+    .cardAut-n{font-size:9pt;color:#111;font-family:'Source Sans 3',Arial,sans-serif;white-space:nowrap}
     .cardAut-fields{display:flex;gap:14px}
     .cardAut-val{font-size:7.5pt;color:#777;font-family:IBM Plex Mono,Courier New,monospace;font-weight:700;white-space:nowrap;min-width:62px;text-align:center}
   </style>`;
@@ -23304,6 +23309,15 @@ function _rptAutoridades() {
   const chkDNI          = _mkChk('Mostrar DNI', 'Incluir el DNI de cada autoridad junto al nombre.');
   const chkHonorarios   = _mkChk('Mostrar Honorarios', 'Incluir si percibe honorarios por esa función.');
 
+  // Activa de una sola vez las 5 opciones de arriba — pedido explícito,
+  // para no tener que tildarlas una por una cada vez que se quiere el
+  // reporte más completo.
+  const btnTodos = document.createElement('button');
+  btnTodos.textContent = '☑ Activar todos los filtros';
+  btnTodos.title = 'Marca de una vez las 5 opciones: sin suplentes, ocultar fechas, ocultar advertencias, mostrar DNI y mostrar honorarios.';
+  btnTodos.style.cssText = 'padding:5px 10px;background:#2a2f42;color:#8fd4ff;border:1px solid #3a4258;border-radius:4px;font-size:8.5pt;cursor:pointer;font-family:monospace';
+  bar.appendChild(btnTodos);
+
   const spacer = document.createElement('span');
   spacer.style.cssText = 'flex:1';
   bar.appendChild(spacer);
@@ -23357,6 +23371,10 @@ function _rptAutoridades() {
   chkAdvertencias.onchange = _render;
   chkDNI.onchange          = _render;
   chkHonorarios.onchange   = _render;
+  btnTodos.onclick = () => {
+    chkSuplentes.checked = chkFecha.checked = chkAdvertencias.checked = chkDNI.checked = chkHonorarios.checked = true;
+    _render();
+  };
   _render();
 }
 
