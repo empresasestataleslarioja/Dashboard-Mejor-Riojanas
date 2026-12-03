@@ -5570,10 +5570,10 @@ Se calcula automáticamente desde tabla INDEC+REM cuando el flujo tiene meses y 
       </div>
     </div>
 
-    <!-- ── Necesidad de Fondos vs. Transferencias — comparación REAL
-         por año, sin prorrateo. El usuario elige qué flujos del año
-         entran en la comparación (p.ej. los 3 cuatrimestres cargados),
-         y se comparan contra las transferencias reales de ese año. ──── -->
+    <!-- ── Necesidad de Fondos vs. Transferencias — comparación REAL por
+         año, sin prorrateo. Automático: elegís empresa y año, y el
+         reporte toma TODOS los flujos cargados de ese año — no hay que
+         volver a elegir ningún flujo en particular. ──────────────────── -->
     <div class="card" style="margin-bottom:14px;padding:14px 18px">
       <div style="font-size:9px;text-transform:uppercase;letter-spacing:.1em;
         color:var(--dim);font-family:var(--mono);margin-bottom:12px;font-weight:600">
@@ -5597,7 +5597,7 @@ Se calcula automáticamente desde tabla INDEC+REM cuando el flujo tiene meses y 
           </select>
         </div>
         <span style="font-size:8.5px;color:var(--dim);font-family:var(--mono);max-width:300px;line-height:1.4">
-          Tildá qué flujos de ese año entran en la comparación (por defecto, todos los cargados).
+          Incluye automáticamente todos los flujos cargados de ese año.
         </span>
       </div>
       <div id="nectrans-flujos-list" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px"></div>
@@ -14911,13 +14911,12 @@ function _poblarNecVsTransFlujos() {
     const nec = _flujoNecesidadSignada(f);
     const monto = nec != null ? '$ ' + Math.round(Math.abs(nec)).toLocaleString('es-AR') : '';
     const necTxt = nec == null ? '— sin resultado detectado' : nec < 0 ? monto : nec > 0 ? ('Superávit ' + monto) : '$ 0';
-    return `<label style="display:inline-flex;align-items:center;gap:5px;padding:4px 9px;
-      background:var(--s3);border:1px solid var(--bd2);border-radius:4px;cursor:pointer;
+    return `<span class="nectrans-item" style="display:inline-flex;align-items:center;gap:5px;padding:4px 9px;
+      background:var(--s3);border:1px solid var(--bd2);border-radius:4px;
       font-family:var(--mono);font-size:8.5px;color:var(--text)">
-      <input type="checkbox" class="nectrans-chk" value="${f.clave}" checked style="margin:0">
       ${f.periodo} <span style="color:var(--dim)">(${f.tipo})</span>
       <span style="color:${nec != null && nec < 0 ? 'var(--neg)' : nec != null && nec > 0 ? 'var(--pos)' : 'var(--dim)'}">${necTxt}</span>
-    </label>`;
+    </span>`;
   }).join('');
 }
 
@@ -19880,8 +19879,10 @@ function _rptNecesidadVsTransferencias() {
   const anio = document.getElementById('sel-nectrans-anio')?.value || '';
   if (!empresa || !anio) { alert('Elegí una empresa y un año antes de generar este reporte.'); return; }
 
-  const checks = Array.from(document.querySelectorAll('.nectrans-chk:checked')).map(c => c.value);
-  const flujosSel = checks.map(c => DATA.flujos[c]).filter(Boolean);
+  // Automático: todos los flujos cargados de esa empresa y ese año —
+  // pedido explícito, nada que volver a elegir a mano acá.
+  const flujosSel = Object.values(DATA.flujos || {})
+    .filter(f => _necTransEmpresaDe(f) === empresa && String(f.año) === String(anio));
 
   const MESES_NOM   = ['','ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SEPTIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'];
   const MESES_NUM   = {}; MESES_NOM.forEach((m,i) => { if (m) MESES_NUM[m] = i; });
@@ -20098,7 +20099,7 @@ function _rptNecesidadVsTransferencias() {
         <td style="padding:7px 10px;text-align:right;color:${covColor(totNecPeriodos > 0 ? totTransCubiertos / totNecPeriodos * 100 : null)}">${totNecPeriodos > 0 ? (totTransCubiertos / totNecPeriodos * 100).toFixed(0) + '%' : '—'}</td>
       </tr></tfoot>
     </table>
-    <div class="note">Cada período se compara contra la transferencia real de SIDIF en esos mismos meses — sin prorratear ni estimar. "TOTAL (períodos elegidos)" es la suma de los períodos tildados arriba; la fila de KPIs de más arriba además lo compara contra el total de transferencias de TODO el año ${anio}, incluya o no flujo cargado cada mes.</div>
+    <div class="note">Cada período se compara contra la transferencia real de SIDIF en esos mismos meses — sin prorratear ni estimar. "TOTAL (períodos elegidos)" es la suma de todos los flujos cargados de ${empresa} en ${anio}; la fila de KPIs de más arriba además lo compara contra el total de transferencias de TODO el año ${anio}, incluya o no flujo cargado cada mes.</div>
   </div>
 
   <div class="section-title">Detalle mensual — año ${anio} completo</div>
