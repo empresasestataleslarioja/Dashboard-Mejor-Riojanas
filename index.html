@@ -20057,6 +20057,7 @@ function _rptNecesidadVsTransferencias() {
   };
   const fmt = v => '$ ' + Math.round(Math.abs(v)).toLocaleString('es-AR');
   const fmtSigned = v => (v < 0 ? '-' : '') + fmt(v);
+  const fmtDec = v => '$ ' + Math.abs(v).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const covColor = c => c == null ? T.dim : c >= 100 ? T.pos : c >= 70 ? '#b36a00' : T.neg;
   const fecha = _fechaRpt({day:'2-digit',month:'long',year:'numeric'}).toUpperCase();
 
@@ -20066,9 +20067,9 @@ function _rptNecesidadVsTransferencias() {
   // tal, para que el resultado neto del flujo siempre quede visible.
   const celdaResultado = sig => {
     if (sig == null) return `<span style="color:${T.dim}">—</span>`;
-    if (sig < 0) return `<span style="color:${T.neg};font-weight:600">${fmt(sig)}</span>`;
-    if (sig > 0) return `<span style="color:${T.pos}">${fmt(sig)}</span>`;
-    return `<span style="color:${T.dim}">$ 0</span>`;
+    if (sig < 0) return `<span style="color:${T.neg};font-weight:700">${fmt(sig)}</span>`;
+    if (sig > 0) return `<span style="color:${T.pos};font-weight:700">${fmt(sig)}</span>`;
+    return `<span style="color:${T.dim};font-weight:700">$ 0</span>`;
   };
 
   const periodosHTML = periodos.map(p => {
@@ -20078,9 +20079,9 @@ function _rptNecesidadVsTransferencias() {
       <td style="padding:6px 10px;text-align:left;font-weight:600">${p.periodo}</td>
       <td style="padding:6px 10px;text-align:left;color:${T.dim}">${p.tipo}</td>
       <td style="padding:6px 10px;text-align:right">${celdaResultado(p.necesidadSig)}</td>
-      <td style="padding:6px 10px;text-align:right">${fmt(p.transferido)}</td>
-      <td style="padding:6px 10px;text-align:right;color:${dif == null ? T.dim : dif >= 0 ? T.pos : T.neg};font-weight:600">${dif != null ? fmtSigned(dif) : '—'}</td>
-      <td style="padding:6px 10px;text-align:right;color:${p.necesidad > 0 ? covColor(cobertura) : T.dim}">${cobertura != null ? cobertura.toFixed(0) + '%' : '—'}</td>
+      <td style="padding:6px 10px;text-align:right;font-weight:700">${fmtDec(p.transferido)}</td>
+      <td style="padding:6px 10px;text-align:right;color:${dif == null ? T.dim : dif >= 0 ? T.pos : T.neg};font-weight:700">${dif != null ? fmtSigned(dif) : '—'}</td>
+      <td style="padding:6px 10px;text-align:right;color:${p.necesidad > 0 ? covColor(cobertura) : T.dim};font-weight:700">${cobertura != null ? cobertura.toFixed(0) + '%' : '—'}</td>
     </tr>`;
   }).join('');
 
@@ -20090,9 +20091,9 @@ function _rptNecesidadVsTransferencias() {
     return `<tr${!r.cubierto ? ` style="opacity:.6"` : ''}>
       <td style="padding:5px 10px;text-align:left;font-weight:600">${r.label}/${String(anio).slice(2)}${!r.cubierto ? ` <span title="Ningún flujo elegido cubre este mes" style="color:${T.dim};cursor:help">○</span>` : ''}</td>
       <td style="padding:5px 10px;text-align:right">${celdaResultado(r.necesidadSig)}</td>
-      <td style="padding:5px 10px;text-align:right">${r.transferido > 0 ? fmt(r.transferido) : '—'}</td>
-      <td style="padding:5px 10px;text-align:right;color:${dif == null ? T.dim : dif >= 0 ? T.pos : T.neg}">${dif != null ? fmtSigned(dif) : '—'}</td>
-      <td style="padding:5px 10px;text-align:right;color:${r.necesidad > 0 ? covColor(cobertura) : T.dim}">${cobertura != null ? cobertura.toFixed(0) + '%' : '—'}</td>
+      <td style="padding:5px 10px;text-align:right;font-weight:700">${r.transferido > 0 ? fmtDec(r.transferido) : '—'}</td>
+      <td style="padding:5px 10px;text-align:right;color:${dif == null ? T.dim : dif >= 0 ? T.pos : T.neg};font-weight:700">${dif != null ? fmtSigned(dif) : '—'}</td>
+      <td style="padding:5px 10px;text-align:right;color:${r.necesidad > 0 ? covColor(cobertura) : T.dim};font-weight:700">${cobertura != null ? cobertura.toFixed(0) + '%' : '—'}</td>
     </tr>`;
   }).join('');
 
@@ -20122,7 +20123,7 @@ function _rptNecesidadVsTransferencias() {
   .card { background:${T.s1}; border-radius:${T.rad}; border:1px solid ${T.bd}; padding:0; overflow:hidden; margin-bottom:10px; box-shadow:0 1px 4px rgba(0,0,0,.08); }
   table.comp { width:100%; border-collapse:collapse; font-size:10px; }
   table.comp thead tr { background:${T.acc2}16; border-bottom:2px solid ${T.acc}; }
-  table.comp thead th { color:${T.text}; padding:8px 10px; text-align:right; font-size:8.5px; letter-spacing:.06em; font-weight:700; }
+  table.comp thead th { color:${T.text}; padding:8px 10px; text-align:center; font-size:8.5px; letter-spacing:.06em; font-weight:700; line-height:1.4; }
   table.comp thead th:first-child { text-align:left; }
   table.comp tbody tr:nth-child(even) { filter:brightness(.97); }
   table.comp tfoot tr { border-top:2px solid ${T.bd}; font-weight:700; }
@@ -20149,10 +20150,10 @@ function _rptNecesidadVsTransferencias() {
 
   <div class="kpis">
     <div class="kpi-card" style="border-top-color:${T.neg}"><div class="lbl">Necesidad (períodos elegidos)</div><div class="val" style="color:${T.neg}">${fmt(totNecPeriodos)}</div></div>
-    <div class="kpi-card" style="border-top-color:${T.pos}"><div class="lbl">Transferido SAF 910 — año ${anio} completo</div><div class="val" style="color:${T.pos}">${fmt(totTransAnio)}</div></div>
-    <div class="kpi-card" style="border-top-color:${T.dim}"><div class="lbl">Transferido SAF 910 en meses cubiertos</div><div class="val">${fmt(totTransCubiertos)}</div></div>
+    <div class="kpi-card" style="border-top-color:${T.pos}"><div class="lbl">Transferido SAF 910 — año ${anio} completo</div><div class="val" style="color:${T.pos}">${fmtDec(totTransAnio)}</div></div>
+    <div class="kpi-card" style="border-top-color:${T.dim}"><div class="lbl">Transferido SAF 910 en meses cubiertos</div><div class="val">${fmtDec(totTransCubiertos)}</div></div>
     <div class="kpi-card" style="border-top-color:${difAnio >= 0 ? T.pos : T.neg}"><div class="lbl">Diferencia vs. año completo</div><div class="val" style="color:${difAnio >= 0 ? T.pos : T.neg}">${fmtSigned(difAnio)}</div></div>
-    <div class="kpi-card" style="border-top-color:${covColor(covAnio)}"><div class="lbl">Cobertura (año completo)</div><div class="val" style="color:${covColor(covAnio)}">${covAnio != null ? covAnio.toFixed(0) + '%' : '—'}</div></div>
+    <div class="kpi-card" style="border-top-color:${covColor(covAnio)}"><div class="lbl">Cobertura (año completo)</div><div class="val" style="color:${covColor(covAnio)};text-align:center">${covAnio != null ? covAnio.toFixed(0) + '%' : '—'}</div></div>
   </div>
 
   <div style="font-size:8.5px;color:${T.dim};margin-bottom:10px">
@@ -20164,13 +20165,13 @@ function _rptNecesidadVsTransferencias() {
   <div class="card">
     <table class="comp">
       <thead><tr>
-        <th style="text-align:left">Período</th><th style="text-align:left">Tipo</th><th>Necesidad de Fondos</th><th>Transferencias recibidas SAF 910</th><th>Diferencia</th><th>Cobertura</th>
+        <th style="text-align:left">Período</th><th style="text-align:left">Tipo</th><th>Necesidad de Fondos</th><th>Transferencias recibidas<br>SAF 910</th><th>Diferencia</th><th>Cobertura</th>
       </tr></thead>
       <tbody>${periodosHTML}</tbody>
       <tfoot><tr>
         <td style="padding:7px 10px" colspan="2">TOTAL (períodos elegidos)</td>
         <td style="padding:7px 10px;text-align:right">${fmt(totNecPeriodos)}</td>
-        <td style="padding:7px 10px;text-align:right">${fmt(totTransCubiertos)}</td>
+        <td style="padding:7px 10px;text-align:right">${fmtDec(totTransCubiertos)}</td>
         <td style="padding:7px 10px;text-align:right;color:${(totTransCubiertos - totNecPeriodos) >= 0 ? T.pos : T.neg}">${fmtSigned(totTransCubiertos - totNecPeriodos)}</td>
         <td style="padding:7px 10px;text-align:right;color:${covColor(totNecPeriodos > 0 ? totTransCubiertos / totNecPeriodos * 100 : null)}">${totNecPeriodos > 0 ? (totTransCubiertos / totNecPeriodos * 100).toFixed(0) + '%' : '—'}</td>
       </tr></tfoot>
@@ -20182,7 +20183,7 @@ function _rptNecesidadVsTransferencias() {
   <div class="card">
     <table class="comp">
       <thead><tr>
-        <th style="text-align:left">Mes</th><th>Necesidad de Fondos</th><th>Transferencias recibidas SAF 910</th><th>Diferencia</th><th>Cobertura</th>
+        <th style="text-align:left">Mes</th><th>Necesidad de Fondos</th><th>Transferencias recibidas<br>SAF 910</th><th>Diferencia</th><th>Cobertura</th>
       </tr></thead>
       <tbody>${filasMesHTML}</tbody>
     </table>
