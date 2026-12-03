@@ -14909,13 +14909,14 @@ function _poblarNecVsTransFlujos() {
   }
   list.innerHTML = flujosAnio.map(f => {
     const nec = _flujoNecesidadSignada(f);
-    const necTxt = nec != null ? '$ ' + Math.round(Math.abs(nec)).toLocaleString('es-AR') : '—';
+    const monto = nec != null ? '$ ' + Math.round(Math.abs(nec)).toLocaleString('es-AR') : '';
+    const necTxt = nec == null ? '— sin resultado detectado' : nec < 0 ? monto : nec > 0 ? ('Superávit ' + monto) : '$ 0';
     return `<label style="display:inline-flex;align-items:center;gap:5px;padding:4px 9px;
       background:var(--s3);border:1px solid var(--bd2);border-radius:4px;cursor:pointer;
       font-family:var(--mono);font-size:8.5px;color:var(--text)">
       <input type="checkbox" class="nectrans-chk" value="${f.clave}" checked style="margin:0">
       ${f.periodo} <span style="color:var(--dim)">(${f.tipo})</span>
-      <span style="color:${nec != null && nec < 0 ? 'var(--neg)' : 'var(--dim)'}">${necTxt}</span>
+      <span style="color:${nec != null && nec < 0 ? 'var(--neg)' : nec != null && nec > 0 ? 'var(--pos)' : 'var(--dim)'}">${necTxt}</span>
     </label>`;
   }).join('');
 }
@@ -19897,10 +19898,16 @@ function _rptNecesidadVsTransferencias() {
     const mesesPer = (f.meses && f.meses.length) ? f.meses : [];
     const numsPer = mesesPer.map(m => MESES_NUM[m]).filter(Boolean);
     numsPer.forEach(n => mesesCubiertos.add(n));
+    // necesidadSig: negativo = déficit (necesidad de fondos), positivo =
+    // superávit del período, null = sin ningún dato de resultado. Se
+    // conserva el signo (no se recorta a 0 en superávit) para que el
+    // resultado neto del flujo quede siempre visible en el reporte,
+    // sea déficit o superávit — pedido explícito: "que impacten las
+    // necesidades de fondos O resultados netos de los flujos".
     const necesidadSig = _flujoNecesidadSignada(f);
     const necesidad = necesidadSig != null ? Math.max(0, -necesidadSig) : null;
     const transferido = numsPer.reduce((s, n) => s + transMes(n), 0);
-    return { periodo: f.periodo, tipo: f.tipo, meses: mesesPer, necesidad, transferido };
+    return { periodo: f.periodo, tipo: f.tipo, meses: mesesPer, necesidadSig, necesidad, transferido };
   }).sort((a, b) => {
     const pa = _parsePeriodoFlujoStr(a.periodo), pb = _parsePeriodoFlujoStr(b.periodo);
     return (pa ? _absInicioPeriodo(pa) : 0) - (pb ? _absInicioPeriodo(pb) : 0);
@@ -19942,16 +19949,20 @@ function _rptNecesidadVsTransferencias() {
       const num = MESES_NUM[m]; if (!num) return;
       const v = rubroMes.porMes[m]; if (v == null) return;
       const signed = signFn(v);
-      necMesReal[num] = (necMesReal[num] || 0) + Math.max(0, -signed);
+      // Se guarda el valor CON SIGNO (negativo=déficit, positivo=superávit)
+      // — igual que en los períodos, nunca se recorta a 0 en superávit.
+      necMesReal[num] = (necMesReal[num] || 0) + signed;
     });
   });
 
   const filasMes = [];
   for (let m = 1; m <= 12; m++) {
+    const sig = necMesReal[m] != null ? necMesReal[m] : null;
     filasMes.push({
       mes: m, label: MESES_CORTO[m],
       cubierto: mesesCubiertos.has(m),
-      necesidad: necMesReal[m] != null ? necMesReal[m] : null,
+      necesidadSig: sig,
+      necesidad: sig != null ? Math.max(0, -sig) : null,
       transferido: transMes(m),
     });
   }
@@ -19977,13 +19988,24 @@ function _rptNecesidadVsTransferencias() {
   const covColor = c => c == null ? T.dim : c >= 100 ? T.pos : c >= 70 ? '#b36a00' : T.neg;
   const fecha = _fechaRpt({day:'2-digit',month:'long',year:'numeric'}).toUpperCase();
 
+  // Celda de "Necesidad de Fondos" a partir del valor CON SIGNO del
+  // resultado del flujo (negativo=déficit, positivo=superávit, null=sin
+  // dato) — un superávit no desaparece como un $0 vacío: se muestra como
+  // tal, para que el resultado neto del flujo siempre quede visible.
+  const celdaResultado = sig => {
+    if (sig == null) return `<span style="color:${T.dim}">—</span>`;
+    if (sig < 0) return `<span style="color:${T.neg};font-weight:600">${fmt(sig)}</span>`;
+    if (sig > 0) return `<span style="color:${T.pos}">Superávit ${fmt(sig)}</span>`;
+    return `<span style="color:${T.dim}">$ 0</span>`;
+  };
+
   const periodosHTML = periodos.map(p => {
     const cobertura = p.necesidad > 0 ? (p.transferido / p.necesidad * 100) : null;
     const dif = p.necesidad != null ? p.transferido - p.necesidad : null;
     return `<tr>
       <td style="padding:6px 10px;text-align:left;font-weight:600">${p.periodo}</td>
       <td style="padding:6px 10px;text-align:left;color:${T.dim}">${p.tipo}</td>
-      <td style="padding:6px 10px;text-align:right">${p.necesidad != null ? fmt(p.necesidad) : '—'}</td>
+      <td style="padding:6px 10px;text-align:right">${celdaResultado(p.necesidadSig)}</td>
       <td style="padding:6px 10px;text-align:right">${fmt(p.transferido)}</td>
       <td style="padding:6px 10px;text-align:right;color:${dif == null ? T.dim : dif >= 0 ? T.pos : T.neg};font-weight:600">${dif != null ? fmtSigned(dif) : '—'}</td>
       <td style="padding:6px 10px;text-align:right;color:${p.necesidad > 0 ? covColor(cobertura) : T.dim}">${cobertura != null ? cobertura.toFixed(0) + '%' : '—'}</td>
@@ -19995,7 +20017,7 @@ function _rptNecesidadVsTransferencias() {
     const dif = r.necesidad != null ? r.transferido - r.necesidad : null;
     return `<tr${!r.cubierto ? ` style="opacity:.6"` : ''}>
       <td style="padding:5px 10px;text-align:left;font-weight:600">${r.label}/${String(anio).slice(2)}${!r.cubierto ? ` <span title="Ningún flujo elegido cubre este mes" style="color:${T.dim};cursor:help">○</span>` : ''}</td>
-      <td style="padding:5px 10px;text-align:right">${r.necesidad != null ? fmt(r.necesidad) : '—'}</td>
+      <td style="padding:5px 10px;text-align:right">${celdaResultado(r.necesidadSig)}</td>
       <td style="padding:5px 10px;text-align:right">${r.transferido > 0 ? fmt(r.transferido) : '—'}</td>
       <td style="padding:5px 10px;text-align:right;color:${dif == null ? T.dim : dif >= 0 ? T.pos : T.neg}">${dif != null ? fmtSigned(dif) : '—'}</td>
       <td style="padding:5px 10px;text-align:right;color:${r.necesidad > 0 ? covColor(cobertura) : T.dim}">${cobertura != null ? cobertura.toFixed(0) + '%' : '—'}</td>
