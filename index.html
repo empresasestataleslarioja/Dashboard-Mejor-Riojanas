@@ -14865,6 +14865,14 @@ function _poblarSelectoresFlujos() {
 // sufijo societario en el nombre.
 const _necTransEmpresaDe = f => _matchEmpresaPortafolio(f.empresa) || f.empresa;
 
+// f.año viene en null en flujos reales (dato confirmado: el año solo
+// queda embebido en el texto de f.periodo, ej. "ENERO-FEBRERO-MARZO-
+// ABRIL 2026") — por eso ningún filtro por año encontraba nunca un
+// flujo, para NINGUNA empresa. Si f.año no está, se lo extrae del
+// período con el mismo parser que ya usa el resto del dashboard
+// (_parsePeriodoFlujoStr) para ordenar/comparar períodos.
+const _flujoAnioReal = f => f.año ?? _parsePeriodoFlujoStr(f.periodo)?.anio ?? null;
+
 function _poblarNecVsTransEmpresas() {
   const sel = document.getElementById('sel-nectrans-empresa');
   if (!sel) return;
@@ -14888,7 +14896,7 @@ function _poblarNecVsTransAnios() {
     if (list) list.innerHTML = '';
     return;
   }
-  const añosFlujo = Object.values(DATA.flujos || {}).filter(f => _necTransEmpresaDe(f) === empresa).map(f => f.año);
+  const añosFlujo = Object.values(DATA.flujos || {}).filter(f => _necTransEmpresaDe(f) === empresa).map(f => _flujoAnioReal(f));
   const añosTrans = _transEmpresa(empresa).map(t => t.año);
   const años = [...new Set([...añosFlujo, ...añosTrans].filter(Boolean))].sort((a,b) => b - a);
   const cur = selAnio.value;
@@ -14906,7 +14914,7 @@ function _poblarNecVsTransFlujos() {
   if (!list) return;
   if (!empresa || !anio) { list.innerHTML = ''; return; }
   const flujosAnio = Object.values(DATA.flujos || {})
-    .filter(f => _necTransEmpresaDe(f) === empresa && String(f.año) === String(anio))
+    .filter(f => _necTransEmpresaDe(f) === empresa && String(_flujoAnioReal(f)) === String(anio))
     .sort((a, b) => {
       const pa = _parsePeriodoFlujoStr(a.periodo), pb = _parsePeriodoFlujoStr(b.periodo);
       return (pa ? _absInicioPeriodo(pa) : 0) - (pb ? _absInicioPeriodo(pb) : 0);
@@ -14956,7 +14964,7 @@ function _diagnosticoNecVsTrans() {
       <td style="padding:3px 8px;font-family:var(--mono);font-size:8px;color:var(--dim)">${clave}</td>
       <td style="padding:3px 8px;font-family:var(--mono);font-size:8px;color:var(--text)">${f.empresa == null ? '<em style="color:var(--neg)">(sin empresa / null)</em>' : '"' + f.empresa + '"'}</td>
       <td style="padding:3px 8px;font-family:var(--mono);font-size:8px;color:${matchOk ? 'var(--pos)' : 'var(--dim)'}">${empRes || '(no resuelve)'}</td>
-      <td style="padding:3px 8px;font-family:var(--mono);font-size:8px;color:var(--text)">${f.año == null ? '<em style="color:var(--neg)">null</em>' : f.año}</td>
+      <td style="padding:3px 8px;font-family:var(--mono);font-size:8px;color:var(--text)">${f.año == null ? '<em style="color:var(--neg)">null</em>' : f.año} <span style="color:var(--pos)">→ ${_flujoAnioReal(f) ?? '(tampoco se pudo extraer del período)'}</span></td>
       <td style="padding:3px 8px;font-family:var(--mono);font-size:8px;color:var(--dim)">${f.periodo || '—'}</td>
     </tr>`;
   }).join('');
@@ -19939,7 +19947,7 @@ function _rptNecesidadVsTransferencias() {
   // Automático: todos los flujos cargados de esa empresa y ese año —
   // pedido explícito, nada que volver a elegir a mano acá.
   const flujosSel = Object.values(DATA.flujos || {})
-    .filter(f => _necTransEmpresaDe(f) === empresa && String(f.año) === String(anio));
+    .filter(f => _necTransEmpresaDe(f) === empresa && String(_flujoAnioReal(f)) === String(anio));
 
   const MESES_NOM   = ['','ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SEPTIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'];
   const MESES_NUM   = {}; MESES_NOM.forEach((m,i) => { if (m) MESES_NUM[m] = i; });
