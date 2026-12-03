@@ -14929,7 +14929,7 @@ function _poblarNecVsTransFlujos() {
     const diag = nombresFlujos.length
       ? `<div style="margin-top:6px;font-size:8px;color:var(--dim);font-family:var(--mono);line-height:1.6">Nombres de empresa cargados en flujos (tal cual quedaron guardados): ${nombresFlujos.map(n => `<span style="background:var(--s3);border:1px solid var(--bd2);border-radius:3px;padding:1px 5px;margin:0 3px 3px 0;display:inline-block">${n}</span>`).join('')}</div>`
       : `<div style="margin-top:6px;font-size:8px;color:var(--dim);font-family:var(--mono)">No hay NINGÚN flujo cargado en todo el dashboard todavía.</div>`;
-    list.innerHTML = `<div style="font-size:9px;color:var(--dim);font-family:var(--mono)">Sin flujos cargados para "${empresa}" en ${anio} — el reporte va a comparar igual contra las transferencias de ese año, informando los meses sin flujo.</div>${diag}`;
+    list.innerHTML = `<div style="font-size:9px;color:var(--dim);font-family:var(--mono)">Sin flujos cargados para "${empresa}" en ${anio} — el reporte va a comparar igual contra las transferencias SAF 910 de ese año, informando los meses sin flujo.</div>${diag}`;
     return;
   }
   list.innerHTML = flujosAnio.map(f => {
@@ -19953,7 +19953,13 @@ function _rptNecesidadVsTransferencias() {
   const MESES_NUM   = {}; MESES_NOM.forEach((m,i) => { if (m) MESES_NUM[m] = i; });
   const MESES_CORTO = ['','Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
 
-  const transAnio = _transEmpresa(empresa).filter(t => String(t.año) === String(anio));
+  // Pedido explícito: las transferencias a comparar contra los flujos
+  // deben surgir del SAF 910 únicamente — se filtra por el código SAF
+  // normalizado (_safKey saca el prefijo "SAF"/ceros a la izquierda,
+  // igual que el resto del dashboard al resolver organismo por SAF).
+  const SAF_COMPARAR = '910';
+  const transAnio = _transEmpresa(empresa)
+    .filter(t => String(t.año) === String(anio) && _safKey(t.saf) === SAF_COMPARAR);
   const totTransAnio = transAnio.reduce((s, t) => s + (t.importe || 0), 0);
   const transMes = m => transAnio.filter(t => t.mes === m).reduce((s, t) => s + (t.importe || 0), 0);
 
@@ -20134,7 +20140,7 @@ function _rptNecesidadVsTransferencias() {
     <div style="position:absolute;top:12px;right:18px">${_membrete({height:34, color:T.text, sepColor:T.text+'30'})}</div>
     <div class="badge">EMPRESAS ESTATALES · PROVINCIA DE LA RIOJA</div>
     <h1>${empresa}</h1>
-    <div class="sub">NECESIDAD DE FONDOS (FLUJOS) vs. TRANSFERENCIAS RECIBIDAS (SIDIF) · AÑO ${anio}</div>
+    <div class="sub">NECESIDAD DE FONDOS (FLUJOS) vs. TRANSFERENCIAS RECIBIDAS SAF 910 (SIDIF) · AÑO ${anio}</div>
     <div class="periods">
       <span class="period-tag">${periodos.length} período${periodos.length !== 1 ? 's' : ''} de flujo incluido${periodos.length !== 1 ? 's' : ''}</span>
       <span style="margin-left:auto;color:${T.dim};font-size:9px;font-family:monospace">${fecha}</span>
@@ -20143,8 +20149,8 @@ function _rptNecesidadVsTransferencias() {
 
   <div class="kpis">
     <div class="kpi-card" style="border-top-color:${T.neg}"><div class="lbl">Necesidad (períodos elegidos)</div><div class="val" style="color:${T.neg}">${fmt(totNecPeriodos)}</div></div>
-    <div class="kpi-card" style="border-top-color:${T.pos}"><div class="lbl">Transferido — año ${anio} completo</div><div class="val" style="color:${T.pos}">${fmt(totTransAnio)}</div></div>
-    <div class="kpi-card" style="border-top-color:${T.dim}"><div class="lbl">Transferido en meses cubiertos</div><div class="val">${fmt(totTransCubiertos)}</div></div>
+    <div class="kpi-card" style="border-top-color:${T.pos}"><div class="lbl">Transferido SAF 910 — año ${anio} completo</div><div class="val" style="color:${T.pos}">${fmt(totTransAnio)}</div></div>
+    <div class="kpi-card" style="border-top-color:${T.dim}"><div class="lbl">Transferido SAF 910 en meses cubiertos</div><div class="val">${fmt(totTransCubiertos)}</div></div>
     <div class="kpi-card" style="border-top-color:${difAnio >= 0 ? T.pos : T.neg}"><div class="lbl">Diferencia vs. año completo</div><div class="val" style="color:${difAnio >= 0 ? T.pos : T.neg}">${fmtSigned(difAnio)}</div></div>
     <div class="kpi-card" style="border-top-color:${covColor(covAnio)}"><div class="lbl">Cobertura (año completo)</div><div class="val" style="color:${covColor(covAnio)}">${covAnio != null ? covAnio.toFixed(0) + '%' : '—'}</div></div>
   </div>
@@ -20158,7 +20164,7 @@ function _rptNecesidadVsTransferencias() {
   <div class="card">
     <table class="comp">
       <thead><tr>
-        <th style="text-align:left">Período</th><th style="text-align:left">Tipo</th><th>Necesidad de Fondos</th><th>Transferido en esos meses</th><th>Diferencia</th><th>Cobertura</th>
+        <th style="text-align:left">Período</th><th style="text-align:left">Tipo</th><th>Necesidad de Fondos</th><th>Transferencias recibidas SAF 910</th><th>Diferencia</th><th>Cobertura</th>
       </tr></thead>
       <tbody>${periodosHTML}</tbody>
       <tfoot><tr>
@@ -20169,18 +20175,18 @@ function _rptNecesidadVsTransferencias() {
         <td style="padding:7px 10px;text-align:right;color:${covColor(totNecPeriodos > 0 ? totTransCubiertos / totNecPeriodos * 100 : null)}">${totNecPeriodos > 0 ? (totTransCubiertos / totNecPeriodos * 100).toFixed(0) + '%' : '—'}</td>
       </tr></tfoot>
     </table>
-    <div class="note">Cada período se compara contra la transferencia real de SIDIF en esos mismos meses — sin prorratear ni estimar. "TOTAL (períodos elegidos)" es la suma de todos los flujos cargados de ${empresa} en ${anio}; la fila de KPIs de más arriba además lo compara contra el total de transferencias de TODO el año ${anio}, incluya o no flujo cargado cada mes.</div>
+    <div class="note">Cada período se compara contra la transferencia real de SIDIF del SAF 910 en esos mismos meses — sin prorratear ni estimar. "TOTAL (períodos elegidos)" es la suma de todos los flujos cargados de ${empresa} en ${anio}; la fila de KPIs de más arriba además lo compara contra el total de transferencias de TODO el año ${anio}, incluya o no flujo cargado cada mes.</div>
   </div>
 
   <div class="section-title">Detalle mensual — año ${anio} completo</div>
   <div class="card">
     <table class="comp">
       <thead><tr>
-        <th style="text-align:left">Mes</th><th>Necesidad de Fondos</th><th>Transferencias Recibidas</th><th>Diferencia</th><th>Cobertura</th>
+        <th style="text-align:left">Mes</th><th>Necesidad de Fondos</th><th>Transferencias recibidas SAF 910</th><th>Diferencia</th><th>Cobertura</th>
       </tr></thead>
       <tbody>${filasMesHTML}</tbody>
     </table>
-    <div class="note">Se listan los 12 meses de ${anio} en ambos conceptos, aunque no tengan importe que los genere. "Transferencias Recibidas" es siempre el monto real de SIDIF para ese mes, haya o no flujo cargado. "Necesidad de Fondos" solo muestra un valor cuando el flujo de ese mes trae desglose mensual propio cargado (○ = ningún período elegido cubre ese mes, o el que lo cubre no trae desglose por mes — su total real se ve en la tabla de arriba, por período).</div>
+    <div class="note">Se listan los 12 meses de ${anio} en ambos conceptos, aunque no tengan importe que los genere. "Transferencias recibidas SAF 910" es siempre el monto real de SIDIF (solo SAF 910) para ese mes, haya o no flujo cargado. "Necesidad de Fondos" solo muestra un valor cuando el flujo de ese mes trae desglose mensual propio cargado (○ = ningún período elegido cubre ese mes, o el que lo cubre no trae desglose por mes — su total real se ve en la tabla de arriba, por período).</div>
   </div>
 
   ${mesesSinFlujo.length ? `<div class="note" style="padding:0 0 10px">⚠ Meses de ${anio} sin ningún flujo elegido que los cubra: ${mesesSinFlujo.join(', ')}.</div>` : ''}
