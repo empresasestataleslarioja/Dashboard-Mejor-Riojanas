@@ -20055,9 +20055,10 @@ function _rptNecesidadVsTransferencias() {
     acc: _tv('--y21') || _tv('--acc') || '#1a3a8f', acc2: _tv('--y22') || '#0d1b4b',
     mono: _tv('--mono') || 'monospace', rad: _tv('--radius-card') || '8px',
   };
-  const fmt = v => '$ ' + Math.round(Math.abs(v)).toLocaleString('es-AR');
+  // Pedido explícito: todos los importes del reporte con decimales.
+  const fmt = v => '$ ' + Math.abs(v).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const fmtSigned = v => (v < 0 ? '-' : '') + fmt(v);
-  const fmtDec = v => '$ ' + Math.abs(v).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmtDec = fmt;
   const covColor = c => c == null ? T.dim : c >= 100 ? T.pos : c >= 70 ? '#b36a00' : T.neg;
   const fecha = _fechaRpt({day:'2-digit',month:'long',year:'numeric'}).toUpperCase();
 
@@ -20078,10 +20079,10 @@ function _rptNecesidadVsTransferencias() {
     return `<tr>
       <td style="padding:6px 10px;text-align:left;font-weight:600">${p.periodo}</td>
       <td style="padding:6px 10px;text-align:left;color:${T.dim}">${p.tipo}</td>
-      <td style="padding:6px 10px;text-align:right">${celdaResultado(p.necesidadSig)}</td>
-      <td style="padding:6px 10px;text-align:right;font-weight:700">${fmtDec(p.transferido)}</td>
-      <td style="padding:6px 10px;text-align:right;color:${dif == null ? T.dim : dif >= 0 ? T.pos : T.neg};font-weight:700">${dif != null ? fmtSigned(dif) : '—'}</td>
-      <td style="padding:6px 10px;text-align:right;color:${p.necesidad > 0 ? covColor(cobertura) : T.dim};font-weight:700">${cobertura != null ? cobertura.toFixed(0) + '%' : '—'}</td>
+      <td style="padding:6px 10px;text-align:center">${celdaResultado(p.necesidadSig)}</td>
+      <td style="padding:6px 10px;text-align:center;font-weight:700">${fmtDec(p.transferido)}</td>
+      <td style="padding:6px 10px;text-align:center;color:${dif == null ? T.dim : dif >= 0 ? T.pos : T.neg};font-weight:700">${dif != null ? fmtSigned(dif) : '—'}</td>
+      <td style="padding:6px 10px;text-align:center;color:${p.necesidad > 0 ? covColor(cobertura) : T.dim};font-weight:700">${cobertura != null ? cobertura.toFixed(0) + '%' : '—'}</td>
     </tr>`;
   }).join('');
 
@@ -20090,10 +20091,10 @@ function _rptNecesidadVsTransferencias() {
     const dif = r.necesidad != null ? r.transferido - r.necesidad : null;
     return `<tr${!r.cubierto ? ` style="opacity:.6"` : ''}>
       <td style="padding:5px 10px;text-align:left;font-weight:600">${r.label}/${String(anio).slice(2)}${!r.cubierto ? ` <span title="Ningún flujo elegido cubre este mes" style="color:${T.dim};cursor:help">○</span>` : ''}</td>
-      <td style="padding:5px 10px;text-align:right">${celdaResultado(r.necesidadSig)}</td>
-      <td style="padding:5px 10px;text-align:right;font-weight:700">${r.transferido > 0 ? fmtDec(r.transferido) : '—'}</td>
-      <td style="padding:5px 10px;text-align:right;color:${dif == null ? T.dim : dif >= 0 ? T.pos : T.neg};font-weight:700">${dif != null ? fmtSigned(dif) : '—'}</td>
-      <td style="padding:5px 10px;text-align:right;color:${r.necesidad > 0 ? covColor(cobertura) : T.dim};font-weight:700">${cobertura != null ? cobertura.toFixed(0) + '%' : '—'}</td>
+      <td style="padding:5px 10px;text-align:center">${celdaResultado(r.necesidadSig)}</td>
+      <td style="padding:5px 10px;text-align:center;font-weight:700">${r.transferido > 0 ? fmtDec(r.transferido) : '—'}</td>
+      <td style="padding:5px 10px;text-align:center;color:${dif == null ? T.dim : dif >= 0 ? T.pos : T.neg};font-weight:700">${dif != null ? fmtSigned(dif) : '—'}</td>
+      <td style="padding:5px 10px;text-align:center;color:${r.necesidad > 0 ? covColor(cobertura) : T.dim};font-weight:700">${cobertura != null ? cobertura.toFixed(0) + '%' : '—'}</td>
     </tr>`;
   }).join('');
 
@@ -20116,7 +20117,8 @@ function _rptNecesidadVsTransferencias() {
   .kpis { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:6px; margin-bottom:14px; }
   .kpi-card { background:${T.s1}; border-radius:${T.rad}; border:1px solid ${T.bd}; border-top:2px solid ${T.bd};
     padding:8px 10px; box-shadow:0 1px 4px rgba(0,0,0,.06); }
-  .kpi-card .lbl { font-size:8.5px; color:${T.dim}; letter-spacing:.06em; margin-bottom:4px; text-transform:uppercase; }
+  .kpi-card .lbl { font-size:8.5px; color:${T.dim}; letter-spacing:.06em; margin-bottom:4px; text-transform:uppercase;
+    line-height:1.3; min-height:22px; }
   .kpi-card .val { font-size:14px; font-weight:700; white-space:nowrap; }
   .section-title { font-size:9px; font-weight:700; color:${T.acc}; letter-spacing:.1em;
     text-transform:uppercase; margin:16px 0 8px; }
@@ -20170,10 +20172,10 @@ function _rptNecesidadVsTransferencias() {
       <tbody>${periodosHTML}</tbody>
       <tfoot><tr>
         <td style="padding:7px 10px" colspan="2">TOTAL (períodos elegidos)</td>
-        <td style="padding:7px 10px;text-align:right">${fmt(totNecPeriodos)}</td>
-        <td style="padding:7px 10px;text-align:right">${fmtDec(totTransCubiertos)}</td>
-        <td style="padding:7px 10px;text-align:right;color:${(totTransCubiertos - totNecPeriodos) >= 0 ? T.pos : T.neg}">${fmtSigned(totTransCubiertos - totNecPeriodos)}</td>
-        <td style="padding:7px 10px;text-align:right;color:${covColor(totNecPeriodos > 0 ? totTransCubiertos / totNecPeriodos * 100 : null)}">${totNecPeriodos > 0 ? (totTransCubiertos / totNecPeriodos * 100).toFixed(0) + '%' : '—'}</td>
+        <td style="padding:7px 10px;text-align:center">${fmt(totNecPeriodos)}</td>
+        <td style="padding:7px 10px;text-align:center">${fmtDec(totTransCubiertos)}</td>
+        <td style="padding:7px 10px;text-align:center;color:${(totTransCubiertos - totNecPeriodos) >= 0 ? T.pos : T.neg}">${fmtSigned(totTransCubiertos - totNecPeriodos)}</td>
+        <td style="padding:7px 10px;text-align:center;color:${covColor(totNecPeriodos > 0 ? totTransCubiertos / totNecPeriodos * 100 : null)}">${totNecPeriodos > 0 ? (totTransCubiertos / totNecPeriodos * 100).toFixed(0) + '%' : '—'}</td>
       </tr></tfoot>
     </table>
     <div class="note">Cada período se compara contra la transferencia real de SIDIF del SAF 910 en esos mismos meses — sin prorratear ni estimar. "TOTAL (períodos elegidos)" es la suma de todos los flujos cargados de ${empresa} en ${anio}; la fila de KPIs de más arriba además lo compara contra el total de transferencias de TODO el año ${anio}, incluya o no flujo cargado cada mes.</div>
