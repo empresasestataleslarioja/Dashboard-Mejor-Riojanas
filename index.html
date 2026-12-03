@@ -5601,11 +5601,19 @@ Se calcula automáticamente desde tabla INDEC+REM cuando el flujo tiene meses y 
         </span>
       </div>
       <div id="nectrans-flujos-list" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px"></div>
-      <button onclick="_rptNecesidadVsTransferencias()" id="btn-rpt-nec-trans"
-        style="padding:6px 16px;background:rgba(232,200,74,.12);border:1.5px solid #e8c84a;
-        color:#b38600;font-family:var(--mono);font-size:10px;font-weight:600;border-radius:4px;cursor:pointer">
-        📊 Generar reporte
-      </button>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <button onclick="_rptNecesidadVsTransferencias()" id="btn-rpt-nec-trans"
+          style="padding:6px 16px;background:rgba(232,200,74,.12);border:1.5px solid #e8c84a;
+          color:#b38600;font-family:var(--mono);font-size:10px;font-weight:600;border-radius:4px;cursor:pointer">
+          📊 Generar reporte
+        </button>
+        <button onclick="_diagnosticoNecVsTrans()" id="btn-diag-nec-trans"
+          style="padding:6px 14px;background:none;border:1px solid var(--bd2);
+          color:var(--dim);font-family:var(--mono);font-size:9px;border-radius:4px;cursor:pointer">
+          🔍 Ver todos los flujos cargados (diagnóstico)
+        </button>
+      </div>
+      <div id="nectrans-diag" style="margin-top:10px"></div>
     </div>
 
     <!-- ── Resultado (individual o comparación) ───────────────── -->
@@ -14927,6 +14935,46 @@ function _poblarNecVsTransFlujos() {
       <span style="color:${nec != null && nec < 0 ? 'var(--neg)' : nec != null && nec > 0 ? 'var(--pos)' : 'var(--dim)'}">${necTxt}</span>
     </span>`;
   }).join('');
+}
+
+// ── Diagnóstico incondicional: volcar TODOS los flujos tal cual están en
+// memoria (DATA.flujos), sin filtrar por empresa/año ni depender de
+// ningún matching — para los casos donde NINGUNA empresa elegida
+// encuentra flujo, y hace falta ver crudo qué hay cargado realmente.
+function _diagnosticoNecVsTrans() {
+  const box = document.getElementById('nectrans-diag');
+  if (!box) return;
+  const todos = Object.entries(DATA.flujos || {});
+  if (!todos.length) {
+    box.innerHTML = `<div style="font-size:9px;color:var(--neg);font-family:var(--mono)">DATA.flujos está vacío — no hay NINGÚN flujo cargado en este dashboard/sesión en este momento.</div>`;
+    return;
+  }
+  const rows = todos.map(([clave, f]) => {
+    const empRes = _necTransEmpresaDe(f);
+    const matchOk = empRes && empRes !== f.empresa;
+    return `<tr>
+      <td style="padding:3px 8px;font-family:var(--mono);font-size:8px;color:var(--dim)">${clave}</td>
+      <td style="padding:3px 8px;font-family:var(--mono);font-size:8px;color:var(--text)">${f.empresa == null ? '<em style="color:var(--neg)">(sin empresa / null)</em>' : '"' + f.empresa + '"'}</td>
+      <td style="padding:3px 8px;font-family:var(--mono);font-size:8px;color:${matchOk ? 'var(--pos)' : 'var(--dim)'}">${empRes || '(no resuelve)'}</td>
+      <td style="padding:3px 8px;font-family:var(--mono);font-size:8px;color:var(--text)">${f.año == null ? '<em style="color:var(--neg)">null</em>' : f.año}</td>
+      <td style="padding:3px 8px;font-family:var(--mono);font-size:8px;color:var(--dim)">${f.periodo || '—'}</td>
+    </tr>`;
+  }).join('');
+  box.innerHTML = `<div style="font-size:8.5px;color:var(--dim);font-family:var(--mono);margin-bottom:6px">
+      ${todos.length} flujo(s) cargado(s) en total — columna "empresa (resuelta)" es contra qué nombre hay que elegir en el selector de arriba para que aparezca:
+    </div>
+    <div style="overflow-x:auto;max-height:260px;overflow-y:auto;border:1px solid var(--bd2);border-radius:4px">
+    <table style="width:100%;border-collapse:collapse">
+      <thead><tr style="position:sticky;top:0;background:var(--s2)">
+        <th style="padding:4px 8px;text-align:left;font-size:7.5px;color:var(--dim);font-family:var(--mono)">CLAVE</th>
+        <th style="padding:4px 8px;text-align:left;font-size:7.5px;color:var(--dim);font-family:var(--mono)">f.empresa (tal cual guardado)</th>
+        <th style="padding:4px 8px;text-align:left;font-size:7.5px;color:var(--dim);font-family:var(--mono)">empresa (resuelta)</th>
+        <th style="padding:4px 8px;text-align:left;font-size:7.5px;color:var(--dim);font-family:var(--mono)">f.año</th>
+        <th style="padding:4px 8px;text-align:left;font-size:7.5px;color:var(--dim);font-family:var(--mono)">periodo</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    </div>`;
 }
 
 // Estado de ordenamiento de la tabla de flujos
