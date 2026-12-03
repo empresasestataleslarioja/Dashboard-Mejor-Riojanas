@@ -19905,13 +19905,33 @@ function _rptNecesidadVsTransferencias() {
   const necMesReal = {}; // num mes -> magnitud real (solo si hay porMes)
   flujosSel.forEach(f => {
     const mesesPer = (f.meses && f.meses.length) ? f.meses : [];
-    const rNec = (f.rubros || []).find(r => r.key === 'necesidad_fondos'
+    // Mismo criterio de selección de rubro y de signo que usa
+    // _flujoNecesidadSignada() para el total del período: 1º "Fondos
+    // solicitados" (necesidad_fondos) si existe; si no, el resultado neto
+    // del flujo (sup_def / subtotal_resultado / tipo "resultado") — sin
+    // este fallback, un flujo que solo trae "RESULTADO NETO" con
+    // desglose mensual (sin una fila explícita de "Fondos solicitados")
+    // quedaba sin dato en la tabla mensual aunque el Excel sí traía el
+    // desglose por mes.
+    const rNec = (f.rubros || []).find(r => r.key === 'necesidad_fondos' && r.actual != null && r.actual !== 0
       && !/(SEMANAL|MENSUAL|DIARIA)/i.test(r.label || ''));
-    if (!rNec || !rNec.porMes) return;
+    let rubroMes = null, signFn = null;
+    if (rNec && rNec.porMes) {
+      rubroMes = rNec; signFn = v => (v > 0 ? -v : v);
+    } else {
+      const hasIngresos = (f.rubros || []).some(r => r.tipo === 'ingreso' && (r.actual || 0) > 0);
+      const rDef = [...(f.rubros || [])].reverse().find(r => r.key === 'sup_def' && r.actual != null && r.actual !== 0)
+                ?? [...(f.rubros || [])].reverse().find(r => r.key === 'subtotal_resultado' && r.actual != null && r.actual !== 0)
+                ?? [...(f.rubros || [])].reverse().find(r => r.tipo === 'resultado' && r.actual != null && r.actual !== 0);
+      if (rDef && rDef.porMes) {
+        rubroMes = rDef; signFn = v => ((!hasIngresos && v > 0) ? -v : v);
+      }
+    }
+    if (!rubroMes) return;
     mesesPer.forEach(m => {
       const num = MESES_NUM[m]; if (!num) return;
-      const v = rNec.porMes[m]; if (v == null) return;
-      const signed = v > 0 ? -v : v;
+      const v = rubroMes.porMes[m]; if (v == null) return;
+      const signed = signFn(v);
       necMesReal[num] = (necMesReal[num] || 0) + Math.max(0, -signed);
     });
   });
