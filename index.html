@@ -14904,7 +14904,16 @@ function _poblarNecVsTransFlujos() {
       return (pa ? _absInicioPeriodo(pa) : 0) - (pb ? _absInicioPeriodo(pb) : 0);
     });
   if (!flujosAnio.length) {
-    list.innerHTML = `<span style="font-size:9px;color:var(--dim);font-family:var(--mono)">Sin flujos cargados para ${empresa} en ${anio} — el reporte va a comparar igual contra las transferencias de ese año, informando los meses sin flujo.</span>`;
+    // Diagnóstico: mostrar los nombres de empresa TAL CUAL quedaron
+    // guardados en los flujos cargados (f.empresa, sin resolver contra el
+    // portafolio) — para detectar a simple vista si el flujo real de esta
+    // empresa quedó con un nombre que ni la coincidencia tolerante
+    // reconoce (ej. mal tipeado, con sigla distinta, etc.).
+    const nombresFlujos = [...new Set(Object.values(DATA.flujos || {}).map(f => f.empresa).filter(Boolean))].sort();
+    const diag = nombresFlujos.length
+      ? `<div style="margin-top:6px;font-size:8px;color:var(--dim);font-family:var(--mono);line-height:1.6">Nombres de empresa cargados en flujos (tal cual quedaron guardados): ${nombresFlujos.map(n => `<span style="background:var(--s3);border:1px solid var(--bd2);border-radius:3px;padding:1px 5px;margin:0 3px 3px 0;display:inline-block">${n}</span>`).join('')}</div>`
+      : `<div style="margin-top:6px;font-size:8px;color:var(--dim);font-family:var(--mono)">No hay NINGÚN flujo cargado en todo el dashboard todavía.</div>`;
+    list.innerHTML = `<div style="font-size:9px;color:var(--dim);font-family:var(--mono)">Sin flujos cargados para "${empresa}" en ${anio} — el reporte va a comparar igual contra las transferencias de ese año, informando los meses sin flujo.</div>${diag}`;
     return;
   }
   list.innerHTML = flujosAnio.map(f => {
