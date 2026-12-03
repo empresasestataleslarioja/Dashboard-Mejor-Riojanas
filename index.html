@@ -14847,13 +14847,23 @@ function _poblarSelectoresFlujos() {
 // ── Necesidad de Fondos vs. Transferencias — selector de empresa PROPIO
 // de esta tarjeta (independiente del filtro "Todas las empresas" de la
 // barra superior, que por defecto queda vacío) ───────────────────────
+// El nombre de empresa de un flujo (f.empresa) es texto libre cargado a
+// mano (datalist, no un selector cerrado) — puede no coincidir letra por
+// letra con el nombre canónico del portafolio (ej. flujo cargado como
+// "ALFA SAU" cuando el portafolio/transferencias usan "ALFA"). Resolverlo
+// siempre contra el portafolio (mismo helper que ya usa el resto del
+// dashboard para transferencias) antes de comparar — sin esto, un flujo
+// real quedaba invisible para este reporte por una simple diferencia de
+// sufijo societario en el nombre.
+const _necTransEmpresaDe = f => _matchEmpresaPortafolio(f.empresa) || f.empresa;
+
 function _poblarNecVsTransEmpresas() {
   const sel = document.getElementById('sel-nectrans-empresa');
   if (!sel) return;
   const cur = sel.value;
-  const empFlujos = Object.values(DATA.flujos || {}).map(f => f.empresa);
+  const empFlujos = Object.values(DATA.flujos || {}).map(f => _necTransEmpresaDe(f));
   const empTrans  = (DATA.transferencias || []).map(t => _resolverEmpresaTransferencia(t)).filter(Boolean);
-  const emps = [...new Set([...empFlujos, ...empTrans])].sort();
+  const emps = [...new Set([...empFlujos, ...empTrans])].filter(Boolean).sort();
   sel.innerHTML = '<option value="">— elegí una empresa —</option>' +
     emps.map(e => `<option value="${e}"${e===cur?' selected':''}>${e}</option>`).join('');
   if (!emps.includes(cur)) sel.value = '';
@@ -14870,7 +14880,7 @@ function _poblarNecVsTransAnios() {
     if (list) list.innerHTML = '';
     return;
   }
-  const añosFlujo = Object.values(DATA.flujos || {}).filter(f => f.empresa === empresa).map(f => f.año);
+  const añosFlujo = Object.values(DATA.flujos || {}).filter(f => _necTransEmpresaDe(f) === empresa).map(f => f.año);
   const añosTrans = _transEmpresa(empresa).map(t => t.año);
   const años = [...new Set([...añosFlujo, ...añosTrans].filter(Boolean))].sort((a,b) => b - a);
   const cur = selAnio.value;
@@ -14888,7 +14898,7 @@ function _poblarNecVsTransFlujos() {
   if (!list) return;
   if (!empresa || !anio) { list.innerHTML = ''; return; }
   const flujosAnio = Object.values(DATA.flujos || {})
-    .filter(f => f.empresa === empresa && String(f.año) === String(anio))
+    .filter(f => _necTransEmpresaDe(f) === empresa && String(f.año) === String(anio))
     .sort((a, b) => {
       const pa = _parsePeriodoFlujoStr(a.periodo), pb = _parsePeriodoFlujoStr(b.periodo);
       return (pa ? _absInicioPeriodo(pa) : 0) - (pb ? _absInicioPeriodo(pb) : 0);
