@@ -5581,14 +5581,22 @@ Se calcula automáticamente desde tabla INDEC+REM cuando el flujo tiene meses y 
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:10px">
         <div style="display:flex;flex-direction:column;gap:4px">
+          <label style="font-size:8px;color:var(--dim);font-family:var(--mono)">Empresa</label>
+          <select id="sel-nectrans-empresa" onchange="_poblarNecVsTransAnios()"
+            style="padding:5px 10px;background:var(--s2);border:1px solid var(--bd2);
+            color:var(--text);font-family:var(--mono);font-size:9px;border-radius:4px;min-width:200px">
+            <option value="">— elegí una empresa —</option>
+          </select>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:4px">
           <label style="font-size:8px;color:var(--dim);font-family:var(--mono)">Año</label>
           <select id="sel-nectrans-anio" onchange="_poblarNecVsTransFlujos()"
             style="padding:5px 10px;background:var(--s2);border:1px solid var(--bd2);
             color:var(--text);font-family:var(--mono);font-size:9px;border-radius:4px;min-width:100px">
-            <option value="">— elegí una empresa —</option>
+            <option value="">—</option>
           </select>
         </div>
-        <span style="font-size:8.5px;color:var(--dim);font-family:var(--mono);max-width:340px;line-height:1.4">
+        <span style="font-size:8.5px;color:var(--dim);font-family:var(--mono);max-width:300px;line-height:1.4">
           Tildá qué flujos de ese año entran en la comparación (por defecto, todos los cargados).
         </span>
       </div>
@@ -14833,16 +14841,31 @@ function _poblarSelectoresFlujos() {
   const lbl = document.getElementById('flujo-lista-lbl');
   if (lbl) lbl.textContent = filtrados.length + ' registro' + (filtrados.length!==1?'s':'');
 
+  _poblarNecVsTransEmpresas();
+}
+
+// ── Necesidad de Fondos vs. Transferencias — selector de empresa PROPIO
+// de esta tarjeta (independiente del filtro "Todas las empresas" de la
+// barra superior, que por defecto queda vacío) ───────────────────────
+function _poblarNecVsTransEmpresas() {
+  const sel = document.getElementById('sel-nectrans-empresa');
+  if (!sel) return;
+  const cur = sel.value;
+  const empFlujos = Object.values(DATA.flujos || {}).map(f => f.empresa);
+  const empTrans  = (DATA.transferencias || []).map(t => _resolverEmpresaTransferencia(t)).filter(Boolean);
+  const emps = [...new Set([...empFlujos, ...empTrans])].sort();
+  sel.innerHTML = '<option value="">— elegí una empresa —</option>' +
+    emps.map(e => `<option value="${e}"${e===cur?' selected':''}>${e}</option>`).join('');
+  if (!emps.includes(cur)) sel.value = '';
   _poblarNecVsTransAnios();
 }
 
-// ── Necesidad de Fondos vs. Transferencias — poblar año y flujos ──────
 function _poblarNecVsTransAnios() {
-  const empresa = document.getElementById('sel-flujo-empresa')?.value || '';
+  const empresa = document.getElementById('sel-nectrans-empresa')?.value || '';
   const selAnio = document.getElementById('sel-nectrans-anio');
   if (!selAnio) return;
   if (!empresa) {
-    selAnio.innerHTML = '<option value="">— elegí una empresa —</option>';
+    selAnio.innerHTML = '<option value="">—</option>';
     const list = document.getElementById('nectrans-flujos-list');
     if (list) list.innerHTML = '';
     return;
@@ -14859,7 +14882,7 @@ function _poblarNecVsTransAnios() {
 }
 
 function _poblarNecVsTransFlujos() {
-  const empresa = document.getElementById('sel-flujo-empresa')?.value || '';
+  const empresa = document.getElementById('sel-nectrans-empresa')?.value || '';
   const anio = document.getElementById('sel-nectrans-anio')?.value || '';
   const list = document.getElementById('nectrans-flujos-list');
   if (!list) return;
@@ -19842,7 +19865,7 @@ function _rptFlujoIndividual() {
 // rango, aunque no tengan importe que los genere (ni flujo ni
 // transferencia ese mes) — se muestran en $0/"—" en vez de omitirse.
 function _rptNecesidadVsTransferencias() {
-  const empresa = document.getElementById('sel-flujo-empresa')?.value || '';
+  const empresa = document.getElementById('sel-nectrans-empresa')?.value || '';
   const anio = document.getElementById('sel-nectrans-anio')?.value || '';
   if (!empresa || !anio) { alert('Elegí una empresa y un año antes de generar este reporte.'); return; }
 
