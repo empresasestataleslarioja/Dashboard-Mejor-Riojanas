@@ -5204,14 +5204,6 @@ self.onmessage = async (e) => {
         <option value="">— Todas las empresas —</option>
       </select>
 
-      <button onclick="_rptNecesidadVsTransferencias()" id="btn-rpt-nec-trans"
-        style="padding:5px 11px;background:rgba(232,200,74,.1);border:1px solid #e8c84a;
-        color:#b38600;font-family:var(--mono);font-size:9px;font-weight:600;border-radius:4px;
-        cursor:pointer;white-space:nowrap"
-        title="Reporte imprimible: necesidad de fondos (flujos cargados) vs. transferencias recibidas (SIDIF), mes a mes, para la empresa elegida arriba">
-        📊 Necesidad vs. Transferencias
-      </button>
-
       <!-- Separador -->
       <div style="width:1px;height:22px;background:var(--bd2);margin:0 4px;flex-shrink:0"></div>
 
@@ -5576,6 +5568,36 @@ Se calcula automáticamente desde tabla INDEC+REM cuando el flujo tiene meses y 
           ⇄ Comparar períodos
         </button>
       </div>
+    </div>
+
+    <!-- ── Necesidad de Fondos vs. Transferencias — comparación REAL
+         por año, sin prorrateo. El usuario elige qué flujos del año
+         entran en la comparación (p.ej. los 3 cuatrimestres cargados),
+         y se comparan contra las transferencias reales de ese año. ──── -->
+    <div class="card" style="margin-bottom:14px;padding:14px 18px">
+      <div style="font-size:9px;text-transform:uppercase;letter-spacing:.1em;
+        color:var(--dim);font-family:var(--mono);margin-bottom:12px;font-weight:600">
+        📊 Necesidad de Fondos vs. Transferencias — comparación real por año
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:10px">
+        <div style="display:flex;flex-direction:column;gap:4px">
+          <label style="font-size:8px;color:var(--dim);font-family:var(--mono)">Año</label>
+          <select id="sel-nectrans-anio" onchange="_poblarNecVsTransFlujos()"
+            style="padding:5px 10px;background:var(--s2);border:1px solid var(--bd2);
+            color:var(--text);font-family:var(--mono);font-size:9px;border-radius:4px;min-width:100px">
+            <option value="">— elegí una empresa —</option>
+          </select>
+        </div>
+        <span style="font-size:8.5px;color:var(--dim);font-family:var(--mono);max-width:340px;line-height:1.4">
+          Tildá qué flujos de ese año entran en la comparación (por defecto, todos los cargados).
+        </span>
+      </div>
+      <div id="nectrans-flujos-list" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px"></div>
+      <button onclick="_rptNecesidadVsTransferencias()" id="btn-rpt-nec-trans"
+        style="padding:6px 16px;background:rgba(232,200,74,.12);border:1.5px solid #e8c84a;
+        color:#b38600;font-family:var(--mono);font-size:10px;font-weight:600;border-radius:4px;cursor:pointer">
+        📊 Generar reporte
+      </button>
     </div>
 
     <!-- ── Resultado (individual o comparación) ───────────────── -->
@@ -14810,6 +14832,59 @@ function _poblarSelectoresFlujos() {
   // Lbl de cantidad
   const lbl = document.getElementById('flujo-lista-lbl');
   if (lbl) lbl.textContent = filtrados.length + ' registro' + (filtrados.length!==1?'s':'');
+
+  _poblarNecVsTransAnios();
+}
+
+// ── Necesidad de Fondos vs. Transferencias — poblar año y flujos ──────
+function _poblarNecVsTransAnios() {
+  const empresa = document.getElementById('sel-flujo-empresa')?.value || '';
+  const selAnio = document.getElementById('sel-nectrans-anio');
+  if (!selAnio) return;
+  if (!empresa) {
+    selAnio.innerHTML = '<option value="">— elegí una empresa —</option>';
+    const list = document.getElementById('nectrans-flujos-list');
+    if (list) list.innerHTML = '';
+    return;
+  }
+  const añosFlujo = Object.values(DATA.flujos || {}).filter(f => f.empresa === empresa).map(f => f.año);
+  const añosTrans = _transEmpresa(empresa).map(t => t.año);
+  const años = [...new Set([...añosFlujo, ...añosTrans].filter(Boolean))].sort((a,b) => b - a);
+  const cur = selAnio.value;
+  selAnio.innerHTML = años.length
+    ? años.map(a => `<option value="${a}"${String(a)===cur?' selected':''}>${a}</option>`).join('')
+    : '<option value="">— sin datos —</option>';
+  if (!años.includes(Number(cur)) && años.length) selAnio.value = años[0];
+  _poblarNecVsTransFlujos();
+}
+
+function _poblarNecVsTransFlujos() {
+  const empresa = document.getElementById('sel-flujo-empresa')?.value || '';
+  const anio = document.getElementById('sel-nectrans-anio')?.value || '';
+  const list = document.getElementById('nectrans-flujos-list');
+  if (!list) return;
+  if (!empresa || !anio) { list.innerHTML = ''; return; }
+  const flujosAnio = Object.values(DATA.flujos || {})
+    .filter(f => f.empresa === empresa && String(f.año) === String(anio))
+    .sort((a, b) => {
+      const pa = _parsePeriodoFlujoStr(a.periodo), pb = _parsePeriodoFlujoStr(b.periodo);
+      return (pa ? _absInicioPeriodo(pa) : 0) - (pb ? _absInicioPeriodo(pb) : 0);
+    });
+  if (!flujosAnio.length) {
+    list.innerHTML = `<span style="font-size:9px;color:var(--dim);font-family:var(--mono)">Sin flujos cargados para ${empresa} en ${anio} — el reporte va a comparar igual contra las transferencias de ese año, informando los meses sin flujo.</span>`;
+    return;
+  }
+  list.innerHTML = flujosAnio.map(f => {
+    const nec = _flujoNecesidadSignada(f);
+    const necTxt = nec != null ? '$ ' + Math.round(Math.abs(nec)).toLocaleString('es-AR') : '—';
+    return `<label style="display:inline-flex;align-items:center;gap:5px;padding:4px 9px;
+      background:var(--s3);border:1px solid var(--bd2);border-radius:4px;cursor:pointer;
+      font-family:var(--mono);font-size:8.5px;color:var(--text)">
+      <input type="checkbox" class="nectrans-chk" value="${f.clave}" checked style="margin:0">
+      ${f.periodo} <span style="color:var(--dim)">(${f.tipo})</span>
+      <span style="color:${nec != null && nec < 0 ? 'var(--neg)' : 'var(--dim)'}">${necTxt}</span>
+    </label>`;
+  }).join('');
 }
 
 // Estado de ordenamiento de la tabla de flujos
@@ -19768,82 +19843,71 @@ function _rptFlujoIndividual() {
 // transferencia ese mes) — se muestran en $0/"—" en vez de omitirse.
 function _rptNecesidadVsTransferencias() {
   const empresa = document.getElementById('sel-flujo-empresa')?.value || '';
-  if (!empresa) { alert('Elegí una empresa en el filtro de arriba (Flujos de Fondos) antes de generar este reporte.'); return; }
+  const anio = document.getElementById('sel-nectrans-anio')?.value || '';
+  if (!empresa || !anio) { alert('Elegí una empresa y un año antes de generar este reporte.'); return; }
+
+  const checks = Array.from(document.querySelectorAll('.nectrans-chk:checked')).map(c => c.value);
+  const flujosSel = checks.map(c => DATA.flujos[c]).filter(Boolean);
 
   const MESES_NOM   = ['','ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SEPTIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'];
   const MESES_NUM   = {}; MESES_NOM.forEach((m,i) => { if (m) MESES_NUM[m] = i; });
   const MESES_CORTO = ['','Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
 
-  // ── 1. Necesidad de fondos por mes (a partir de los flujos cargados) ──
-  const nec = {}; // 'YYYY-MM' -> { valor: number (negativo = déficit), prorrateado: bool }
-  const flujosEmp = Object.values(DATA.flujos || {}).filter(f => f.empresa === empresa);
-  flujosEmp.forEach(f => {
-    const anio = f.año;
+  const transAnio = _transEmpresa(empresa).filter(t => String(t.año) === String(anio));
+  const totTransAnio = transAnio.reduce((s, t) => s + (t.importe || 0), 0);
+  const transMes = m => transAnio.filter(t => t.mes === m).reduce((s, t) => s + (t.importe || 0), 0);
+
+  // ── 1. Resumen REAL por período elegido — sin prorrateo. Cada período
+  // se compara contra la transferencia real de esos mismos meses. ──────
+  const mesesCubiertos = new Set();
+  const periodos = flujosSel.map(f => {
     const mesesPer = (f.meses && f.meses.length) ? f.meses : [];
-    if (!anio || !mesesPer.length) return; // sin ubicación temporal, no se puede cruzar por mes
+    const numsPer = mesesPer.map(m => MESES_NUM[m]).filter(Boolean);
+    numsPer.forEach(n => mesesCubiertos.add(n));
+    const necesidadSig = _flujoNecesidadSignada(f);
+    const necesidad = necesidadSig != null ? Math.max(0, -necesidadSig) : null;
+    const transferido = numsPer.reduce((s, n) => s + transMes(n), 0);
+    return { periodo: f.periodo, tipo: f.tipo, meses: mesesPer, necesidad, transferido };
+  }).sort((a, b) => {
+    const pa = _parsePeriodoFlujoStr(a.periodo), pb = _parsePeriodoFlujoStr(b.periodo);
+    return (pa ? _absInicioPeriodo(pa) : 0) - (pb ? _absInicioPeriodo(pb) : 0);
+  });
+
+  // ── 2. Desglose mensual — SOLO con datos reales. Si ningún período
+  // elegido trae desglose mensual propio para un mes, la necesidad de ese
+  // mes queda sin dato ("—"), nunca se inventa un prorrateo. Las
+  // transferencias, en cambio, son siempre el monto real de SIDIF para
+  // ese mes, haya o no flujo cargado — así se informan TODOS los meses
+  // del año en ambos conceptos, tal como fue pedido. ───────────────────
+  const necMesReal = {}; // num mes -> magnitud real (solo si hay porMes)
+  flujosSel.forEach(f => {
+    const mesesPer = (f.meses && f.meses.length) ? f.meses : [];
     const rNec = (f.rubros || []).find(r => r.key === 'necesidad_fondos'
       && !/(SEMANAL|MENSUAL|DIARIA)/i.test(r.label || ''));
-    const tieneDesglose = rNec && rNec.porMes && mesesPer.some(m => rNec.porMes[m] != null);
-    if (tieneDesglose) {
-      mesesPer.forEach(m => {
-        const num = MESES_NUM[m]; if (!num) return;
-        const v = rNec.porMes[m]; if (v == null) return;
-        const signed = v > 0 ? -v : v; // mismo criterio de signo que _flujoNecesidadSignada
-        const k = anio + '-' + String(num).padStart(2, '0');
-        (nec[k] = nec[k] || { valor: 0, prorrateado: false }).valor += signed;
-      });
-    } else {
-      // Sin desglose mensual propio: usar el total del período (mismo
-      // criterio de signo que el resto del dashboard) prorrateado en
-      // partes iguales entre sus meses, para que cada mes quede informado.
-      const total = _flujoNecesidadSignada(f);
-      if (total == null) return;
-      const porMes = total / mesesPer.length;
-      mesesPer.forEach(m => {
-        const num = MESES_NUM[m]; if (!num) return;
-        const k = anio + '-' + String(num).padStart(2, '0');
-        const e = (nec[k] = nec[k] || { valor: 0, prorrateado: false });
-        e.valor += porMes; e.prorrateado = true;
-      });
-    }
-  });
-
-  // ── 2. Transferencias recibidas por mes (SIDIF) ──────────────────
-  const trans = {}; // 'YYYY-MM' -> monto
-  _transEmpresa(empresa).forEach(t => {
-    if (!t.año || !t.mes) return;
-    const k = t.año + '-' + String(t.mes).padStart(2, '0');
-    trans[k] = (trans[k] || 0) + (t.importe || 0);
-  });
-
-  // ── 3. Rango continuo de meses (sin huecos) ──────────────────────
-  const claves = [...new Set([...Object.keys(nec), ...Object.keys(trans)])].sort();
-  if (!claves.length) { alert('No hay flujos con meses identificados ni transferencias cargadas para "' + empresa + '".'); return; }
-  const [anioIni, mesIni] = claves[0].split('-').map(Number);
-  const [anioFin, mesFin] = claves[claves.length - 1].split('-').map(Number);
-
-  const filas = [];
-  let y = anioIni, m = mesIni;
-  while (y < anioFin || (y === anioFin && m <= mesFin)) {
-    const k = y + '-' + String(m).padStart(2, '0');
-    const necEntry = nec[k];
-    const necesidad = necEntry ? Math.max(0, -necEntry.valor) : 0; // magnitud del déficit; superávit o sin flujo = 0
-    const transferido = trans[k] || 0;
-    filas.push({
-      label: MESES_CORTO[m] + '/' + String(y).slice(2),
-      necesidad, transferido,
-      diferencia: transferido - necesidad,
-      prorrateado: necEntry ? necEntry.prorrateado : false,
-      sinDato: !necEntry && !trans[k],
+    if (!rNec || !rNec.porMes) return;
+    mesesPer.forEach(m => {
+      const num = MESES_NUM[m]; if (!num) return;
+      const v = rNec.porMes[m]; if (v == null) return;
+      const signed = v > 0 ? -v : v;
+      necMesReal[num] = (necMesReal[num] || 0) + Math.max(0, -signed);
     });
-    m++; if (m > 12) { m = 1; y++; }
+  });
+
+  const filasMes = [];
+  for (let m = 1; m <= 12; m++) {
+    filasMes.push({
+      mes: m, label: MESES_CORTO[m],
+      cubierto: mesesCubiertos.has(m),
+      necesidad: necMesReal[m] != null ? necMesReal[m] : null,
+      transferido: transMes(m),
+    });
   }
 
-  const totNec    = filas.reduce((s, r) => s + r.necesidad, 0);
-  const totTrans  = filas.reduce((s, r) => s + r.transferido, 0);
-  const totDif    = totTrans - totNec;
-  const covGlobal = totNec > 0 ? (totTrans / totNec * 100) : null;
-  const mesesDeficit = filas.filter(r => r.necesidad > r.transferido).length;
+  const mesesSinFlujo = filasMes.filter(r => !r.cubierto).map(r => r.label);
+  const totNecPeriodos = periodos.reduce((s, p) => s + (p.necesidad || 0), 0);
+  const totTransCubiertos = periodos.reduce((s, p) => s + p.transferido, 0);
+  const difAnio = totTransAnio - totNecPeriodos;
+  const covAnio = totNecPeriodos > 0 ? (totTransAnio / totNecPeriodos * 100) : null;
 
   // ── Tema activo ───────────────────────────────────────────────────
   const _cs = getComputedStyle(document.documentElement);
@@ -19860,25 +19924,37 @@ function _rptNecesidadVsTransferencias() {
   const covColor = c => c == null ? T.dim : c >= 100 ? T.pos : c >= 70 ? '#b36a00' : T.neg;
   const fecha = _fechaRpt({day:'2-digit',month:'long',year:'numeric'}).toUpperCase();
 
-  const filasHTML = filas.map(r => {
-    const cobertura = r.necesidad > 0 ? (r.transferido / r.necesidad * 100) : null;
-    const covTxt = cobertura != null ? cobertura.toFixed(0) + '%' : '—';
-    const difColor = r.diferencia >= 0 ? T.pos : T.neg;
-    return `<tr${r.sinDato ? ` style="opacity:.55"` : ''}>
-      <td style="padding:6px 10px;text-align:left;font-weight:600">${r.label}${r.prorrateado ? ` <span title="Promediado del período del flujo — sin desglose mensual propio" style="color:${T.dim};cursor:help">✦</span>` : ''}</td>
-      <td style="padding:6px 10px;text-align:right">${r.necesidad > 0 ? fmt(r.necesidad) : '—'}</td>
-      <td style="padding:6px 10px;text-align:right">${r.transferido > 0 ? fmt(r.transferido) : '—'}</td>
-      <td style="padding:6px 10px;text-align:right;color:${difColor};font-weight:600">${(r.necesidad || r.transferido) ? fmtSigned(r.diferencia) : '—'}</td>
-      <td style="padding:6px 10px;text-align:right;color:${r.necesidad > 0 ? covColor(cobertura) : T.dim}">${covTxt}</td>
+  const periodosHTML = periodos.map(p => {
+    const cobertura = p.necesidad > 0 ? (p.transferido / p.necesidad * 100) : null;
+    const dif = p.necesidad != null ? p.transferido - p.necesidad : null;
+    return `<tr>
+      <td style="padding:6px 10px;text-align:left;font-weight:600">${p.periodo}</td>
+      <td style="padding:6px 10px;text-align:left;color:${T.dim}">${p.tipo}</td>
+      <td style="padding:6px 10px;text-align:right">${p.necesidad != null ? fmt(p.necesidad) : '—'}</td>
+      <td style="padding:6px 10px;text-align:right">${fmt(p.transferido)}</td>
+      <td style="padding:6px 10px;text-align:right;color:${dif == null ? T.dim : dif >= 0 ? T.pos : T.neg};font-weight:600">${dif != null ? fmtSigned(dif) : '—'}</td>
+      <td style="padding:6px 10px;text-align:right;color:${p.necesidad > 0 ? covColor(cobertura) : T.dim}">${cobertura != null ? cobertura.toFixed(0) + '%' : '—'}</td>
+    </tr>`;
+  }).join('');
+
+  const filasMesHTML = filasMes.map(r => {
+    const cobertura = r.necesidad != null && r.necesidad > 0 ? (r.transferido / r.necesidad * 100) : null;
+    const dif = r.necesidad != null ? r.transferido - r.necesidad : null;
+    return `<tr${!r.cubierto ? ` style="opacity:.6"` : ''}>
+      <td style="padding:5px 10px;text-align:left;font-weight:600">${r.label}/${String(anio).slice(2)}${!r.cubierto ? ` <span title="Ningún flujo elegido cubre este mes" style="color:${T.dim};cursor:help">○</span>` : ''}</td>
+      <td style="padding:5px 10px;text-align:right">${r.necesidad != null ? fmt(r.necesidad) : '—'}</td>
+      <td style="padding:5px 10px;text-align:right">${r.transferido > 0 ? fmt(r.transferido) : '—'}</td>
+      <td style="padding:5px 10px;text-align:right;color:${dif == null ? T.dim : dif >= 0 ? T.pos : T.neg}">${dif != null ? fmtSigned(dif) : '—'}</td>
+      <td style="padding:5px 10px;text-align:right;color:${r.necesidad > 0 ? covColor(cobertura) : T.dim}">${cobertura != null ? cobertura.toFixed(0) + '%' : '—'}</td>
     </tr>`;
   }).join('');
 
   const html = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
-<title>Necesidad de Fondos vs. Transferencias — ${empresa}</title>
+<title>Necesidad de Fondos vs. Transferencias — ${empresa} · ${anio}</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: ${T.mono}, monospace; background: ${T.bg}; color: ${T.text}; font-size: 11px; }
-  .page { max-width: 900px; margin: 0 auto; padding: 28px 24px; }
+  .page { max-width: 920px; margin: 0 auto; padding: 28px 24px; }
   .header { background: ${T.acc2}16; border-bottom: 3px solid ${T.acc};
     color: ${T.text}; padding: 16px 22px; border-radius: ${T.rad}; margin-bottom: 14px;
     box-shadow: 0 2px 10px rgba(0,0,0,.06); position: relative; overflow: hidden; }
@@ -19894,7 +19970,9 @@ function _rptNecesidadVsTransferencias() {
     padding:8px 10px; box-shadow:0 1px 4px rgba(0,0,0,.06); }
   .kpi-card .lbl { font-size:8.5px; color:${T.dim}; letter-spacing:.06em; margin-bottom:4px; text-transform:uppercase; }
   .kpi-card .val { font-size:14px; font-weight:700; white-space:nowrap; }
-  .card { background:${T.s1}; border-radius:${T.rad}; border:1px solid ${T.bd}; padding:0; overflow:hidden; margin-bottom:14px; box-shadow:0 1px 4px rgba(0,0,0,.08); }
+  .section-title { font-size:9px; font-weight:700; color:${T.acc}; letter-spacing:.1em;
+    text-transform:uppercase; margin:16px 0 8px; }
+  .card { background:${T.s1}; border-radius:${T.rad}; border:1px solid ${T.bd}; padding:0; overflow:hidden; margin-bottom:10px; box-shadow:0 1px 4px rgba(0,0,0,.08); }
   table.comp { width:100%; border-collapse:collapse; font-size:10px; }
   table.comp thead tr { background:${T.acc2}16; border-bottom:2px solid ${T.acc}; }
   table.comp thead th { color:${T.text}; padding:8px 10px; text-align:right; font-size:8.5px; letter-spacing:.06em; font-weight:700; }
@@ -19915,37 +19993,51 @@ function _rptNecesidadVsTransferencias() {
     <div style="position:absolute;top:12px;right:18px">${_membrete({height:34, color:T.text, sepColor:T.text+'30'})}</div>
     <div class="badge">EMPRESAS ESTATALES · PROVINCIA DE LA RIOJA</div>
     <h1>${empresa}</h1>
-    <div class="sub">NECESIDAD DE FONDOS (FLUJOS) vs. TRANSFERENCIAS RECIBIDAS (SIDIF) · MES A MES</div>
+    <div class="sub">NECESIDAD DE FONDOS (FLUJOS) vs. TRANSFERENCIAS RECIBIDAS (SIDIF) · AÑO ${anio}</div>
     <div class="periods">
-      <span class="period-tag">${MESES_CORTO[mesIni]}/${anioIni} — ${MESES_CORTO[mesFin]}/${anioFin}</span>
+      <span class="period-tag">${periodos.length} período${periodos.length !== 1 ? 's' : ''} de flujo incluido${periodos.length !== 1 ? 's' : ''}</span>
       <span style="margin-left:auto;color:${T.dim};font-size:9px;font-family:monospace">${fecha}</span>
     </div>
   </div>
 
   <div class="kpis">
-    <div class="kpi-card" style="border-top-color:${T.neg}"><div class="lbl">Necesidad total</div><div class="val" style="color:${T.neg}">${fmt(totNec)}</div></div>
-    <div class="kpi-card" style="border-top-color:${T.pos}"><div class="lbl">Transferido total</div><div class="val" style="color:${T.pos}">${fmt(totTrans)}</div></div>
-    <div class="kpi-card" style="border-top-color:${totDif >= 0 ? T.pos : T.neg}"><div class="lbl">Diferencia</div><div class="val" style="color:${totDif >= 0 ? T.pos : T.neg}">${fmtSigned(totDif)}</div></div>
-    <div class="kpi-card" style="border-top-color:${covColor(covGlobal)}"><div class="lbl">Cobertura global</div><div class="val" style="color:${covColor(covGlobal)}">${covGlobal != null ? covGlobal.toFixed(0) + '%' : '—'}</div></div>
-    <div class="kpi-card" style="border-top-color:${mesesDeficit ? T.neg : T.pos}"><div class="lbl">Meses con déficit no cubierto</div><div class="val" style="color:${mesesDeficit ? T.neg : T.pos}">${mesesDeficit} / ${filas.length}</div></div>
+    <div class="kpi-card" style="border-top-color:${T.neg}"><div class="lbl">Necesidad (períodos elegidos)</div><div class="val" style="color:${T.neg}">${fmt(totNecPeriodos)}</div></div>
+    <div class="kpi-card" style="border-top-color:${T.pos}"><div class="lbl">Transferido — año ${anio} completo</div><div class="val" style="color:${T.pos}">${fmt(totTransAnio)}</div></div>
+    <div class="kpi-card" style="border-top-color:${T.dim}"><div class="lbl">Transferido en meses cubiertos</div><div class="val">${fmt(totTransCubiertos)}</div></div>
+    <div class="kpi-card" style="border-top-color:${difAnio >= 0 ? T.pos : T.neg}"><div class="lbl">Diferencia vs. año completo</div><div class="val" style="color:${difAnio >= 0 ? T.pos : T.neg}">${fmtSigned(difAnio)}</div></div>
+    <div class="kpi-card" style="border-top-color:${covColor(covAnio)}"><div class="lbl">Cobertura (año completo)</div><div class="val" style="color:${covColor(covAnio)}">${covAnio != null ? covAnio.toFixed(0) + '%' : '—'}</div></div>
   </div>
 
+  <div class="section-title">Comparación real por período de flujo (sin prorrateo)</div>
+  <div class="card">
+    <table class="comp">
+      <thead><tr>
+        <th style="text-align:left">Período</th><th style="text-align:left">Tipo</th><th>Necesidad de Fondos</th><th>Transferido en esos meses</th><th>Diferencia</th><th>Cobertura</th>
+      </tr></thead>
+      <tbody>${periodosHTML}</tbody>
+      <tfoot><tr>
+        <td style="padding:7px 10px" colspan="2">TOTAL (períodos elegidos)</td>
+        <td style="padding:7px 10px;text-align:right">${fmt(totNecPeriodos)}</td>
+        <td style="padding:7px 10px;text-align:right">${fmt(totTransCubiertos)}</td>
+        <td style="padding:7px 10px;text-align:right;color:${(totTransCubiertos - totNecPeriodos) >= 0 ? T.pos : T.neg}">${fmtSigned(totTransCubiertos - totNecPeriodos)}</td>
+        <td style="padding:7px 10px;text-align:right;color:${covColor(totNecPeriodos > 0 ? totTransCubiertos / totNecPeriodos * 100 : null)}">${totNecPeriodos > 0 ? (totTransCubiertos / totNecPeriodos * 100).toFixed(0) + '%' : '—'}</td>
+      </tr></tfoot>
+    </table>
+    <div class="note">Cada período se compara contra la transferencia real de SIDIF en esos mismos meses — sin prorratear ni estimar. "TOTAL (períodos elegidos)" es la suma de los períodos tildados arriba; la fila de KPIs de más arriba además lo compara contra el total de transferencias de TODO el año ${anio}, incluya o no flujo cargado cada mes.</div>
+  </div>
+
+  <div class="section-title">Detalle mensual — año ${anio} completo</div>
   <div class="card">
     <table class="comp">
       <thead><tr>
         <th style="text-align:left">Mes</th><th>Necesidad de Fondos</th><th>Transferencias Recibidas</th><th>Diferencia</th><th>Cobertura</th>
       </tr></thead>
-      <tbody>${filasHTML}</tbody>
-      <tfoot><tr>
-        <td style="padding:7px 10px">TOTAL</td>
-        <td style="padding:7px 10px;text-align:right">${fmt(totNec)}</td>
-        <td style="padding:7px 10px;text-align:right">${fmt(totTrans)}</td>
-        <td style="padding:7px 10px;text-align:right;color:${totDif >= 0 ? T.pos : T.neg}">${fmtSigned(totDif)}</td>
-        <td style="padding:7px 10px;text-align:right;color:${covColor(covGlobal)}">${covGlobal != null ? covGlobal.toFixed(0) + '%' : '—'}</td>
-      </tr></tfoot>
+      <tbody>${filasMesHTML}</tbody>
     </table>
-    <div class="note">Se listan todos los meses del rango ${MESES_CORTO[mesIni]}/${anioIni}–${MESES_CORTO[mesFin]}/${anioFin}, incluidos los que no tienen flujo cargado ni transferencia recibida ese mes (quedan en "—"/$0, nunca se omiten). "Necesidad de Fondos" es la magnitud del déficit del flujo cargado para ese mes; un mes con superávit o sin flujo cargado cuenta como necesidad $0. ✦ = mes sin desglose mensual propio en el flujo — se usó el total del período dividido en partes iguales entre sus meses.</div>
+    <div class="note">Se listan los 12 meses de ${anio} en ambos conceptos, aunque no tengan importe que los genere. "Transferencias Recibidas" es siempre el monto real de SIDIF para ese mes, haya o no flujo cargado. "Necesidad de Fondos" solo muestra un valor cuando el flujo de ese mes trae desglose mensual propio cargado (○ = ningún período elegido cubre ese mes, o el que lo cubre no trae desglose por mes — su total real se ve en la tabla de arriba, por período).</div>
   </div>
+
+  ${mesesSinFlujo.length ? `<div class="note" style="padding:0 0 10px">⚠ Meses de ${anio} sin ningún flujo elegido que los cubra: ${mesesSinFlujo.join(', ')}.</div>` : ''}
 
   <div class="footer">
     <span>Dashboard Empresas Estatales · Provincia de La Rioja</span>
