@@ -2707,7 +2707,7 @@ self.onmessage = async (e) => {
       </div>
       <div id="kpi-res-band" class="kpi-band"></div>
       <div id="banner-res"></div>
-      <div id="resumen-alertas-toggle" style="display:none;align-items:center;gap:6px;cursor:pointer;padding:6px 12px;margin-bottom:10px;background:var(--s1);border:1px solid var(--bd);border-radius:4px;font-size:9.5px;font-family:var(--mono);color:var(--dim)" onclick="_toggleResumenAlertas()" title="Mostrar/ocultar las advertencias de este panel"></div>
+      <div id="resumen-alertas-toggle" style="display:none;align-items:center;gap:6px;cursor:pointer;padding:6px 12px;margin-bottom:10px;background:var(--s1);border:1px solid var(--bd);border-radius:4px;font-size:9.5px;font-family:var(--mono);color:var(--dim);flex-wrap:wrap;white-space:normal;overflow-wrap:break-word" onclick="_toggleResumenAlertas()" title="Mostrar/ocultar las advertencias de este panel"></div>
       <div id="resumen-alertas-contenedor">
         <div id="alertas-res"></div>
         <div id="er-mensual-faltante-vigente" style="display:none"></div>
@@ -47844,7 +47844,13 @@ function _irAFlujoDesdeAlerta(clave) {
 // sesiones en vez de tener que repetirla cada vez que se entra al panel.
 const _LS_RESUMEN_ALERTAS_COLAPSADO = 'lr_resumen_alertas_colapsado';
 function _resumenAlertasColapsado() {
-  try { return localStorage.getItem(_LS_RESUMEN_ALERTAS_COLAPSADO) === '1'; } catch(e) { return false; }
+  // Por defecto (sin preferencia guardada todavía) arrancan OCULTAS —
+  // pedido explícito: no ocupar lugar en el panel hasta que el usuario
+  // elija expandirlas.
+  try {
+    const v = localStorage.getItem(_LS_RESUMEN_ALERTAS_COLAPSADO);
+    return v === null ? true : v === '1';
+  } catch(e) { return true; }
 }
 function _setResumenAlertasColapsado(v) {
   try { localStorage.setItem(_LS_RESUMEN_ALERTAS_COLAPSADO, v ? '1' : '0'); } catch(e) {}
@@ -47852,6 +47858,16 @@ function _setResumenAlertasColapsado(v) {
 function _toggleResumenAlertas() {
   _setResumenAlertasColapsado(!_resumenAlertasColapsado());
   _actualizarToggleAlertasResumen();
+}
+// Título corto de un bloque de advertencia, para mostrarlo al lado del
+// control cuando está colapsado (pedido explícito: "colocar al lado los
+// títulos de advertencias ocultadas").
+function _tituloBloqueAlerta(el) {
+  const t = el.querySelector('.card-hd-title') || el.querySelector('strong');
+  let txt = t ? t.textContent.trim() : '';
+  if (txt && !txt.startsWith('⚠')) txt = '⚠ ' + txt;
+  if (txt.length > 55) txt = txt.slice(0, 53) + '…';
+  return txt;
 }
 function _actualizarToggleAlertasResumen() {
   const toggle = document.getElementById('resumen-alertas-toggle');
@@ -47865,9 +47881,14 @@ function _actualizarToggleAlertasResumen() {
   const colapsado = _resumenAlertasColapsado();
   toggle.style.display = 'flex';
   cont.style.display = colapsado ? 'none' : '';
-  toggle.innerHTML = colapsado
-    ? `▸ ${n} advertencia${n===1?'':'s'} oculta${n===1?'':'s'} — click para mostrar`
-    : `▾ Ocultar advertencia${n===1?'':'s'}`;
+  if (colapsado) {
+    const titulos = bloques.map(el => _tituloBloqueAlerta(el)).filter(Boolean);
+    toggle.innerHTML = `▸ ${n} advertencia${n===1?'':'s'} oculta${n===1?'':'s'}`
+      + (titulos.length ? `: <span style="color:var(--text)">${titulos.join(' · ')}</span>` : '')
+      + ` — click para mostrar`;
+  } else {
+    toggle.innerHTML = `▾ Ocultar advertencia${n===1?'':'s'}`;
+  }
 }
 
 function _construirAlertasResumen() {
