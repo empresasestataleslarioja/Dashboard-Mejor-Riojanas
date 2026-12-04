@@ -6342,6 +6342,13 @@ document.addEventListener('DOMContentLoaded', checkAuth);
   body._rpt-preview-open #_rpt_iframe {
     position:static !important; width:100% !important; border:none !important;
   }
+  /* El reporte ya trae su propio encabezado institucional embebido
+     (_rptHeader(), dentro del iframe) — el #print-header de la página
+     de atrás (pensado para cuando se imprime un panel directo, sin
+     vista previa) quedaba igual con "display:block!important" más
+     abajo y aparecía como una página extra casi en blanco ANTES del
+     contenido real del reporte. */
+  body._rpt-preview-open #print-header { display:none !important; }
 
   /* ── Encabezado de impresión ────────────────────────────────────── */
   #print-header              { display:block !important; }
