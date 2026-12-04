@@ -2708,6 +2708,8 @@ self.onmessage = async (e) => {
       <div id="kpi-res-band" class="kpi-band"></div>
       <div id="banner-res"></div>
       <div id="alertas-res"></div>
+      <div id="er-mensual-faltante-vigente" style="display:none"></div>
+      <div id="er-mensual-faltante-anios"></div>
       <div class="row2">
         <div class="card">
           <div class="card-hd"><span class="card-hd-title">Facturación total consolidada por año</span><span class="card-hd-unit">$ millones</span></div>
@@ -6022,6 +6024,7 @@ function ocultarLogin() {
   // (ver loadDataFromLocalCache más abajo), antes de eso DATA.flujos
   // puede estar vacío.
   setTimeout(() => { try { _avisoFlujosAlLoguear(); } catch(e) {} }, 700);
+  setTimeout(() => { try { _avisoERMensualAlLoguear(); } catch(e) {} }, 750);
 }
 
 function cerrarSesion() {
@@ -14604,6 +14607,130 @@ function _flujosNoPresentadosUpdate() {
   </div>`;
 }
 
+// ═══════════════════════════════════════════════════════════
+//  ER MENSUAL FALTANTE — mismo criterio que flujos proyectados sin
+//  presentar: solo se evalúan empresas que YA tienen historial de
+//  carga de Estado de Resultados mensual (DATA.er_mensual), y solo se
+//  marcan como faltantes los MESES YA TRANSCURRIDOS del año en curso
+//  (el mes actual todavía no cerró, no se exige). El 1° de enero pasa
+//  a evaluar automáticamente el año nuevo, sin nada que marcar todavía.
+// ═══════════════════════════════════════════════════════════
+const MES_LBL_CORTO = ['','Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+
+// Meses (1-12) con algún dato cargado para empresa+año en DATA.er_mensual
+// — las filas guardan sus valores con clave NUMÉRICA de mes (ver
+// _aplicarERColumnas: "Object.keys(f.valores).map(Number)"), no nombre.
+function _erMensualMesesCargados(emp, anio) {
+  const data = DATA.er_mensual?.[emp]?.[String(anio)];
+  const cargados = new Set();
+  if (!data || !Array.isArray(data.filas)) return cargados;
+  data.filas.forEach(f => Object.keys(f.valores || {}).forEach(k => {
+    const n = Number(k); if (n >= 1 && n <= 12) cargados.add(n);
+  }));
+  return cargados;
+}
+
+// Empresas con al menos un año de ER mensual real cargado (para no
+// marcar como "faltante" a una empresa que nunca reportó por este
+// medio — mismo criterio que la advertencia de flujos proyectados).
+function _empresasConHistorialERMensual() {
+  return Object.keys(DATA.er_mensual || {}).filter(emp => {
+    const porAnio = DATA.er_mensual[emp];
+    return porAnio && Object.values(porAnio).some(d => d && Array.isArray(d.filas) && d.filas.length > 0);
+  });
+}
+
+function _detectarERMensualFaltanteAnioVigente() {
+  const hoy = new Date();
+  const anioVigente = hoy.getFullYear();
+  const mesActual = hoy.getMonth() + 1; // 1-12
+  const faltantes = [];
+  if (mesActual <= 1) return faltantes; // enero: todavía no transcurrió ningún mes del año nuevo
+  const mesesEsperados = []; for (let m = 1; m < mesActual; m++) mesesEsperados.push(m);
+  _empresasConHistorialERMensual().forEach(emp => {
+    if (empresasInactivas[emp]) return;
+    const cargados = _erMensualMesesCargados(emp, anioVigente);
+    const faltan = mesesEsperados.filter(m => !cargados.has(m));
+    if (faltan.length) faltantes.push({ empresa: emp, anio: anioVigente, meses: faltan });
+  });
+  faltantes.sort((a, b) => a.empresa.localeCompare(b.empresa, 'es'));
+  return faltantes;
+}
+
+// Agrupado por año — incluye años anteriores (desde el primer año con
+// algún dato cargado de cada empresa) además del año en curso. Años ya
+// completos (12/12 meses, o el año vigente sin meses transcurridos
+// todavía) no generan entrada.
+function _detectarERMensualFaltantePorAnio() {
+  const hoy = new Date();
+  const anioVigente = hoy.getFullYear();
+  const mesActual = hoy.getMonth() + 1;
+  const porAnio = {}; // anio -> [{empresa, meses}]
+  _empresasConHistorialERMensual().forEach(emp => {
+    if (empresasInactivas[emp]) return;
+    const aniosConDato = Object.keys(DATA.er_mensual[emp] || {})
+      .filter(y => DATA.er_mensual[emp][y]?.filas?.length > 0)
+      .map(Number);
+    if (!aniosConDato.length) return;
+    const anioIni = Math.min(...aniosConDato);
+    for (let anio = anioIni; anio <= anioVigente; anio++) {
+      const esperados = anio < anioVigente ? 12 : mesActual - 1;
+      if (esperados <= 0) continue;
+      const mesesEsperados = []; for (let m = 1; m <= esperados; m++) mesesEsperados.push(m);
+      const cargados = _erMensualMesesCargados(emp, anio);
+      const faltan = mesesEsperados.filter(m => !cargados.has(m));
+      if (faltan.length) (porAnio[anio] = porAnio[anio] || []).push({ empresa: emp, meses: faltan });
+    }
+  });
+  Object.values(porAnio).forEach(lista => lista.sort((a, b) => a.empresa.localeCompare(b.empresa, 'es')));
+  return porAnio;
+}
+
+function _erMensualFaltanteAlertaUpdate() {
+  const el = document.getElementById('er-mensual-faltante-vigente');
+  if (!el) return;
+  const faltantes = _detectarERMensualFaltanteAnioVigente();
+  if (!faltantes.length) { el.style.display = 'none'; el.innerHTML = ''; return; }
+  const anio = faltantes[0].anio;
+  const items = faltantes.map(x =>
+    `${x.empresa} — falta${x.meses.length !== 1 ? 'n' : ''} ${x.meses.map(m => MES_LBL_CORTO[m]).join(', ')}`);
+  el.style.display = '';
+  el.innerHTML = `<div class="card" style="margin-bottom:14px;padding:10px 14px;border:1px solid #b45309;background:#2a1a00">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+      <span style="color:#fbbf24;font-size:12pt;flex-shrink:0">⚠</span>
+      <strong style="color:#fbbf24;font-size:10px;font-family:var(--mono)">${faltantes.length} empresa${faltantes.length !== 1 ? 's' : ''} con Estado de Resultados mensual sin cargar — ${anio}</strong>
+    </div>
+    <div style="font-size:9px;color:#dca75e;font-family:var(--mono);line-height:1.9">${items.join('<br>')}</div>
+    <div style="font-size:8px;color:#a8762e;margin-top:6px">Se evalúan los meses ya transcurridos del año en curso (hasta el mes anterior al actual). Solo empresas con historial de carga de ER mensual.</div>
+  </div>`;
+}
+
+function _construirResumenERFaltantePorAnio() {
+  const el = document.getElementById('er-mensual-faltante-anios');
+  if (!el) return;
+  const porAnio = _detectarERMensualFaltantePorAnio();
+  const anios = Object.keys(porAnio).map(Number).sort((a, b) => b - a);
+  if (!anios.length) { el.innerHTML = ''; return; }
+  const secciones = anios.map(anio => {
+    const filas = porAnio[anio].map(x => `
+      <div style="display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid var(--bd2);font-size:9.5px">
+        <span style="color:var(--text)">${x.empresa}</span>
+        <span style="color:#dca75e;font-family:var(--mono)">${x.meses.map(m => MES_LBL_CORTO[m]).join(', ')}</span>
+      </div>`).join('');
+    return `<div style="font-size:9.5px;color:var(--acc);font-weight:600;margin:10px 0 4px;letter-spacing:.04em">${anio}</div>${filas}`;
+  }).join('');
+  el.innerHTML = `<div class="card" style="margin-bottom:12px">
+    <div class="card-hd">
+      <span class="card-hd-title">⚠ Estados de Resultados mensuales — meses faltantes por año</span>
+      <span class="card-hd-unit">revisar antes de reportar</span>
+    </div>
+    <div style="padding:2px 16px 10px">
+      ${secciones}
+      <div style="font-size:8px;color:var(--dim);margin-top:10px;line-height:1.5">Años/empresas completos (todos los meses esperados cargados) no se listan. Para el año en curso solo se evalúan los meses ya transcurridos.</div>
+    </div>
+  </div>`;
+}
+
 // ── GUARDAR datos del flujo (core) ────────────────────────────────
 function _guardarFlujoData(data) {
   // Usar rubrosArr para evitar colisión con el objeto global `rubros` (empresa→sector)
@@ -20849,6 +20976,8 @@ function _inyectarBannerAñosSinDatos(panelId) {
 function buildResumen() {
   _inyectarBannerAñosSinDatos('panel-resumen');
   _construirAlertasResumen();
+  try { _erMensualFaltanteAlertaUpdate(); } catch(e) {}
+  try { _construirResumenERFaltantePorAnio(); } catch(e) {}
   // Sin datos — mostrar pantalla de bienvenida con instrucciones
   const tieneData = Object.keys(DATA.fact || {}).length > 0;
   const resPanel  = document.getElementById('panel-resumen');
@@ -52651,6 +52780,30 @@ setTimeout(() => {
   </div>
 </div>
 
+<div id="aviso-er-mensual-login" style="display:none;position:fixed;top:14px;left:50%;transform:translateX(-50%);
+  z-index:8999;max-width:560px;width:calc(100% - 28px);background:#2a1a00;border:1px solid #b45309;
+  border-radius:8px;padding:14px 16px;box-shadow:0 8px 28px rgba(0,0,0,.45)">
+  <div style="display:flex;align-items:flex-start;gap:10px">
+    <span style="color:#fbbf24;font-size:16px;flex-shrink:0;line-height:1">⚠</span>
+    <div style="flex:1;min-width:0">
+      <div id="aviso-er-mensual-login-titulo" style="font-size:10px;font-weight:700;color:#fbbf24;font-family:var(--mono);margin-bottom:6px"></div>
+      <div id="aviso-er-mensual-login-detalle" style="font-size:9px;color:#dca75e;font-family:var(--mono);line-height:1.8;max-height:160px;overflow-y:auto"></div>
+      <div style="margin-top:10px;display:flex;gap:8px">
+        <button onclick="_avisoERMensualLoginIrA()" style="padding:4px 12px;background:rgba(251,191,36,.12);
+          border:1px solid #fbbf2466;color:#fbbf24;font-family:var(--mono);font-size:8.5px;border-radius:4px;cursor:pointer">
+          Ver en Resumen Consolidado
+        </button>
+        <button onclick="_cerrarAvisoERMensualLogin()" style="padding:4px 12px;background:none;
+          border:1px solid var(--bd2);color:var(--dim);font-family:var(--mono);font-size:8.5px;border-radius:4px;cursor:pointer">
+          Cerrar
+        </button>
+      </div>
+    </div>
+    <button onclick="_cerrarAvisoERMensualLogin()" title="Cerrar" style="background:none;border:none;color:#dca75e;
+      cursor:pointer;font-size:14px;padding:0;flex-shrink:0;line-height:1">×</button>
+  </div>
+</div>
+
 <script>
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -52681,6 +52834,41 @@ function _avisoFlujosAlLoguear() {
     `${x.empresa} — ${FLUJO_CUAT_LBL[x.num]} ${x.anio} <span style="opacity:.7">(plazo venció el ${_fmtDia(x.deadline)})</span>`
   ).join('<br>');
   el.style.display = '';
+}
+
+function _cerrarAvisoERMensualLogin() {
+  const el = document.getElementById('aviso-er-mensual-login');
+  if (el) el.style.display = 'none';
+}
+function _avisoERMensualLoginIrA() {
+  _cerrarAvisoERMensualLogin();
+  showPanel('resumen');
+}
+// Mismo criterio que _avisoFlujosAlLoguear: aviso al loguearse o retomar
+// sesión, en cualquier dispositivo, no solo a quien entra a Resumen
+// Consolidado. Si el aviso de flujos también está visible, se apila
+// debajo para que no se superpongan.
+function _avisoERMensualAlLoguear() {
+  const el = document.getElementById('aviso-er-mensual-login');
+  if (!el || typeof _detectarERMensualFaltanteAnioVigente !== 'function') return;
+  const faltantes = _detectarERMensualFaltanteAnioVigente();
+  if (!faltantes || !faltantes.length) { el.style.display = 'none'; return; }
+  const anio = faltantes[0].anio;
+  const titulo = document.getElementById('aviso-er-mensual-login-titulo');
+  const detalle = document.getElementById('aviso-er-mensual-login-detalle');
+  if (titulo) titulo.textContent =
+    `${faltantes.length} empresa${faltantes.length !== 1 ? 's' : ''} con Estado de Resultados mensual sin cargar — ${anio}`;
+  if (detalle) detalle.innerHTML = faltantes.map(x =>
+    `${x.empresa} — falta${x.meses.length !== 1 ? 'n' : ''} ${x.meses.map(m => MES_LBL_CORTO[m]).join(', ')}`
+  ).join('<br>');
+  el.style.display = '';
+  const otro = document.getElementById('aviso-flujos-login');
+  if (otro && otro.style.display !== 'none') {
+    const r = otro.getBoundingClientRect();
+    el.style.top = (r.bottom + 10) + 'px';
+  } else {
+    el.style.top = '14px';
+  }
 }
 </script>
 </body>
