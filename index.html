@@ -813,6 +813,27 @@ body {
   text-transform: uppercase;
   color: var(--dim);
 }
+.brand-links {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.brand-link {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 9.5px;
+  color: var(--dim);
+  text-decoration: none;
+  padding: 5px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--bd);
+  background: rgba(255,255,255,.02);
+  transition: background .15s;
+}
+.brand-link:hover { background: rgba(255,255,255,.06); color: var(--text); }
+.brand-link .ic { font-size: 11px; flex-shrink: 0; }
 
 .nav { flex: 1; overflow-y: auto; padding: 8px 0 16px; }
 .nav-group { padding: 12px 20px 4px; font-size: 8.5px; font-weight: 600; letter-spacing: .22em; text-transform: uppercase; color: var(--dim); }
@@ -2000,6 +2021,14 @@ self.onmessage = async (e) => {
     <div id="sidebar-logos" style="margin-bottom:10px"></div>
     <div class="brand-title">Dashboard Gerencial<br><em>Mejor Riojanas</em></div>
     <div class="brand-sub">Empresas Estatales</div>
+    <div class="brand-links">
+      <a class="brand-link" href="recursos/Flujo_I_Operativas_LaRioja_v14_MODELO_CARGA.xlsx" download title="Descargar el Excel modelo para cargar el Flujo de Fondos">
+        <span class="ic">📊</span> Excel modelo — Flujo de Fondos
+      </a>
+      <a class="brand-link" href="recursos/Instructivo_Carga_Flujo_de_Fondos.pdf" download title="Descargar el instructivo de carga del Flujo de Fondos">
+        <span class="ic">📄</span> Instructivo de carga (PDF)
+      </a>
+    </div>
   </div>
 
   <nav class="nav">
