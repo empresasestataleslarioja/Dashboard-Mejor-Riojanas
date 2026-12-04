@@ -2707,9 +2707,12 @@ self.onmessage = async (e) => {
       </div>
       <div id="kpi-res-band" class="kpi-band"></div>
       <div id="banner-res"></div>
-      <div id="alertas-res"></div>
-      <div id="er-mensual-faltante-vigente" style="display:none"></div>
-      <div id="er-mensual-faltante-anios"></div>
+      <div id="resumen-alertas-toggle" style="display:none;align-items:center;gap:6px;cursor:pointer;padding:6px 12px;margin-bottom:10px;background:var(--s1);border:1px solid var(--bd);border-radius:4px;font-size:9.5px;font-family:var(--mono);color:var(--dim)" onclick="_toggleResumenAlertas()" title="Mostrar/ocultar las advertencias de este panel"></div>
+      <div id="resumen-alertas-contenedor">
+        <div id="alertas-res"></div>
+        <div id="er-mensual-faltante-vigente" style="display:none"></div>
+        <div id="er-mensual-faltante-anios"></div>
+      </div>
       <div class="row2">
         <div class="card">
           <div class="card-hd"><span class="card-hd-title">Facturación total consolidada por año</span><span class="card-hd-unit">$ millones</span></div>
@@ -21043,6 +21046,7 @@ function buildResumen() {
   _construirAlertasResumen();
   try { _erMensualFaltanteAlertaUpdate(); } catch(e) {}
   try { _construirResumenERFaltantePorAnio(); } catch(e) {}
+  try { _actualizarToggleAlertasResumen(); } catch(e) {}
   // Sin datos — mostrar pantalla de bienvenida con instrucciones
   const tieneData = Object.keys(DATA.fact || {}).length > 0;
   const resPanel  = document.getElementById('panel-resumen');
@@ -47829,6 +47833,41 @@ function _flujosConImpCDSospechoso() {
 function _irAFlujoDesdeAlerta(clave) {
   showPanel('flujos', document.getElementById('nav-flujos'));
   setTimeout(() => _verFlujoIndividual(clave), 60);
+}
+
+// ── Ocultar/mostrar advertencias de Resumen Consolidado ────────────────
+// Pedido explícito: poder plegar en un solo control las advertencias
+// (alertas de calidad de dato + ER mensual faltante del año vigente +
+// resumen de ER mensual faltante por año) para que no ocupen tanto lugar
+// en el panel activo. Estado persistido (localStorage) — mismo patrón que
+// _ocultarFechaReportes, para que la elección quede guardada entre
+// sesiones en vez de tener que repetirla cada vez que se entra al panel.
+const _LS_RESUMEN_ALERTAS_COLAPSADO = 'lr_resumen_alertas_colapsado';
+function _resumenAlertasColapsado() {
+  try { return localStorage.getItem(_LS_RESUMEN_ALERTAS_COLAPSADO) === '1'; } catch(e) { return false; }
+}
+function _setResumenAlertasColapsado(v) {
+  try { localStorage.setItem(_LS_RESUMEN_ALERTAS_COLAPSADO, v ? '1' : '0'); } catch(e) {}
+}
+function _toggleResumenAlertas() {
+  _setResumenAlertasColapsado(!_resumenAlertasColapsado());
+  _actualizarToggleAlertasResumen();
+}
+function _actualizarToggleAlertasResumen() {
+  const toggle = document.getElementById('resumen-alertas-toggle');
+  const cont   = document.getElementById('resumen-alertas-contenedor');
+  if (!toggle || !cont) return;
+  const bloques = ['alertas-res', 'er-mensual-faltante-vigente', 'er-mensual-faltante-anios']
+    .map(id => document.getElementById(id))
+    .filter(el => el && el.innerHTML.trim().length > 0 && el.style.display !== 'none');
+  const n = bloques.length;
+  if (!n) { toggle.style.display = 'none'; cont.style.display = ''; return; }
+  const colapsado = _resumenAlertasColapsado();
+  toggle.style.display = 'flex';
+  cont.style.display = colapsado ? 'none' : '';
+  toggle.innerHTML = colapsado
+    ? `▸ ${n} advertencia${n===1?'':'s'} oculta${n===1?'':'s'} — click para mostrar`
+    : `▾ Ocultar advertencia${n===1?'':'s'}`;
 }
 
 function _construirAlertasResumen() {
