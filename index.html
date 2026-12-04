@@ -14629,7 +14629,16 @@ function _detectarFlujosProyectadosFaltantes() {
     const abs = p => p.anio * 12 + (p.num - 1) * 4 + 1;
     const primerAbs = Math.min(...periodosCuat.map(abs));
     const anioIni = Math.floor((primerAbs - 1) / 12);
-    for (let anio = anioIni; anio <= hoy.getFullYear(); anio++) {
+    // +1 año sobre el actual: el plazo del 1er cuatrimestre de un año
+    // vence ~30 días ANTES de que empiece (ver DIAS_ANTICIPO_FLUJO), es
+    // decir a comienzos de diciembre del año anterior — así que en
+    // diciembre ya hay que evaluar (y poder marcar como faltante) el
+    // cuatrimestre 1 del año siguiente, aunque "hoy" todavía sea el año
+    // en curso. El chequeo de deadline de más abajo sigue filtrando a los
+    // períodos cuyo plazo todavía no venció, así que esto no marca nada
+    // de más: solo agrega al rango los períodos que ya podrían estar
+    // vencidos del año próximo.
+    for (let anio = anioIni; anio <= hoy.getFullYear() + 1; anio++) {
       for (let num = 1; num <= 3; num++) {
         if (abs({ anio, num }) < primerAbs) continue;
         const inicio = new Date(anio, (num - 1) * 4, 1);
