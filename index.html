@@ -7076,15 +7076,43 @@ function _cerrarVistaPrevia() {
 // ajusta justo antes de imprimir y se revierte después, para no romper
 // el layout en pantalla mientras tanto.
 window.addEventListener('beforeprint', function() {
-  if (!document.body.classList.contains('_rpt-preview-open')) return;
-  var iframe = document.getElementById('_rpt_iframe');
-  var doc = iframe && (iframe.contentDocument || iframe.contentWindow?.document);
-  if (!iframe || !doc || !doc.documentElement) return;
-  iframe.style.height = doc.documentElement.scrollHeight + 'px';
+  try {
+    if (!document.body.classList.contains('_rpt-preview-open')) return;
+    var iframe = document.getElementById('_rpt_iframe');
+    var doc = iframe && (iframe.contentDocument || iframe.contentWindow?.document);
+    if (!iframe || !doc || !doc.documentElement) return;
+    // Reaplicar el filtro de Secciones justo antes de imprimir: al imprimir
+    // este iframe anidado desde Ctrl+P (en vez del botón "🖨 Imprimir" de la
+    // barra, que serializa una copia aparte ya filtrada), algunos navegadores
+    // no respetan de forma confiable los display:none que ya estaban
+    // aplicados en vivo sobre su documento — reaplicarlos acá mismo,
+    // sincrónicamente, es la garantía (pedido explícito: Ctrl+P debe
+    // imprimir lo mismo que se ve filtrado en la vista previa).
+    try { _rptAplicarFiltroSecciones(); } catch(e) {}
+    // Los controles Desde/Hasta (.rpt-rango-ctrl) ya se ocultan vía el CSS
+    // "@media print" del propio reporte, pero esa regla puede no aplicarse
+    // en este mismo escenario anidado (selects quedando "desplegados" como
+    // texto suelto en la vista previa de impresión) — se fuerza también
+    // inline, sin depender de la media query, y se revierte en "afterprint".
+    doc.querySelectorAll('.rpt-rango-ctrl').forEach(function(el) {
+      el.dataset._rptPrevDisplay = el.style.display;
+      el.style.display = 'none';
+    });
+    iframe.style.height = doc.documentElement.scrollHeight + 'px';
+  } catch(e) { /* nunca romper el flujo de impresión por esto */ }
 });
 window.addEventListener('afterprint', function() {
-  var iframe = document.getElementById('_rpt_iframe');
-  if (iframe) iframe.style.height = '';
+  try {
+    var iframe = document.getElementById('_rpt_iframe');
+    if (iframe) iframe.style.height = '';
+    var doc = iframe && (iframe.contentDocument || iframe.contentWindow?.document);
+    if (doc) {
+      doc.querySelectorAll('.rpt-rango-ctrl').forEach(function(el) {
+        el.style.display = el.dataset._rptPrevDisplay || '';
+        delete el.dataset._rptPrevDisplay;
+      });
+    }
+  } catch(e) { /* nunca romper el flujo de impresión por esto */ }
 });
 
 // Oculta/muestra en vivo, sobre el iframe de la vista previa, las secciones
@@ -7211,6 +7239,9 @@ function imprimirPanelActivo() {
       + '</select>'
       + '<label id="_rpt_ocultar_montos_lbl" style="display:none;align-items:center;gap:5px;color:#ffb347;font-size:8pt;font-weight:600;font-family:monospace;cursor:pointer;padding:3px 9px;background:#3a2a10;border:1px solid #997a33;border-radius:3px" title="Oculta importes y detalle operativo del cuadro de Empresas asistidas financieramente, para poder compartirlo sin datos sensibles">'
       + '<input type="checkbox" id="_rpt_chk_ocultar_montos" style="cursor:pointer">👁 Ocultar montos'
+      + '</label>'
+      + '<label id="_rpt_ocultar_var_lbl" style="display:none;align-items:center;gap:5px;color:#ffb347;font-size:8pt;font-weight:600;font-family:monospace;cursor:pointer;padding:3px 9px;background:#3a2a10;border:1px solid #997a33;border-radius:3px" title="Quita las columnas Var. interanual y Var. vs base (propia) de la tabla Detalle, para un reporte más compacto">'
+      + '<input type="checkbox" id="_rpt_chk_ocultar_var" style="cursor:pointer">📉 Ocultar variaciones'
       + '</label>'
       + '<label style="display:flex;align-items:center;gap:5px;color:#8ab4f8;font-size:8pt;font-weight:600;font-family:monospace;cursor:pointer;padding:3px 9px;background:#10203a;border:1px solid #336699;border-radius:3px" title="Oculta la fecha/hora de generación del encabezado y pie de este y todos los demás reportes imprimibles — queda guardado para la próxima vez">'
       + '<input type="checkbox" id="_rpt_chk_ocultar_fecha" style="cursor:pointer">📅 Ocultar fecha'
@@ -7356,6 +7387,30 @@ function imprimirPanelActivo() {
           chkOcultarMontos._wired = true;
           chkOcultarMontos.onchange = function() {
             window._rptOcultarMontosAsistencia = chkOcultarMontos.checked;
+            if (typeof imprimirPanelActivo === 'function') {
+              var ov = document.getElementById('_rpt_overlay');
+              if (ov) ov.style.display = 'none';
+              imprimirPanelActivo();
+            }
+          };
+        }
+      }
+    }
+    // Checkbox "Ocultar variaciones" — solo tiene sentido en el reporte de
+    // Evolución de Personal (columnas Var. interanual / Var. vs base
+    // propia de la tabla Detalle); se oculta en el resto. Pedido explícito:
+    // una versión más compacta del reporte sin esas dos columnas.
+    var chkOcultarVar = document.getElementById('_rpt_chk_ocultar_var');
+    var lblOcultarVar = document.getElementById('_rpt_ocultar_var_lbl');
+    if (chkOcultarVar && lblOcultarVar) {
+      var esPersonal = (typeof panelId !== 'undefined' && panelId === 'personal');
+      lblOcultarVar.style.display = esPersonal ? 'flex' : 'none';
+      if (esPersonal) {
+        chkOcultarVar.checked = !!window._rptOcultarVariacionesPersonal;
+        if (!chkOcultarVar._wired) {
+          chkOcultarVar._wired = true;
+          chkOcultarVar.onchange = function() {
+            window._rptOcultarVariacionesPersonal = chkOcultarVar.checked;
             if (typeof imprimirPanelActivo === 'function') {
               var ov = document.getElementById('_rpt_overlay');
               if (ov) ov.style.display = 'none';
@@ -8644,6 +8699,12 @@ function _rptERMensual() {
 }
 
 function _rptPersonal(autoPrint) {
+  // Pedido explícito: poder quitar las columnas "Var. interanual" / "Var.
+  // vs base (propia)" de la versión imprimible (quedan tildadas en las
+  // celdas/encabezados con las clases rpt-var-int/rpt-var-base) — flag
+  // persistido en window, igual patrón que "Ocultar montos" de Transferencias.
+  const _varPersCSS = window._rptOcultarVariacionesPersonal
+    ? '<style>.rpt-var-int,.rpt-var-base{display:none!important}</style>' : '';
   const pYrs    = ys().map(String).filter(y => DATA.pers_totals[y] > 0 ||
                     DATA.personal.some(d => _persGetTotal(d,y) > 0));
   const selBase = document.getElementById('sel-pers-base');
@@ -8709,7 +8770,7 @@ function _rptPersonal(autoPrint) {
     }).join('');
 
     var _h = [];
-    _h.push('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Personal</title>'+_rptCSS()+'</head><body><div class="pg">');
+    _h.push('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Personal</title>'+_rptCSS()+_varPersCSS+'</head><body><div class="pg">');
     _h.push(_rptHeader('Evolución de Personal', selEmp+' · '+baseYearEmp+'–'+lastYEmp+' · base '+baseYearEmp));
     _h.push('<div class="kg3" id="sec_kpis">');
     _h.push(_rptKpi('Nómina '+lastYEmp, vLast||'—', vBase?'▲ +'+varTotal+' vs '+baseYearEmp:'—', '#0f6e56', vBase&&vLast>=vBase?'up':'dn'));
@@ -8757,8 +8818,8 @@ function _rptPersonal(autoPrint) {
     _h.push('<thead><tr>'
       + '<th style="font-size:9pt">Año</th>'
       + '<th style="font-size:9pt">Empleados</th>'
-      + '<th style="font-size:9pt">Var. interanual</th>'
-      + '<th style="font-size:9pt">Var. vs base '+baseYearEmp+'</th>'
+      + '<th class="rpt-var-int" style="font-size:9pt">Var. interanual</th>'
+      + '<th class="rpt-var-base" style="font-size:9pt">Var. vs base '+baseYearEmp+'</th>'
       + '</tr></thead>');
     _h.push('<tbody>'+tablaRows+'</tbody></table></div>');
 
@@ -8881,7 +8942,7 @@ function _rptPersonal(autoPrint) {
     const thYears = pYrs.map(y=>`<th data-year="${y}">${y}</th>`).join('');
 
     var _h2 = [];
-    _h2.push('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Personal</title>'+_rptCSS()+'</head><body><div class="pg">');
+    _h2.push('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Personal</title>'+_rptCSS()+_varPersCSS+'</head><body><div class="pg">');
     _h2.push(_rptHeader('Evolución de Personal', 'Portafolio completo · '+pYrs[0]+'–'+lastY+' · base '+baseYear));
     _h2.push('<div class="kg" id="sec_kpis">');
     _h2.push(_rptKpi('Nómina total '+lastY, totLast.toLocaleString('es-AR'), '▲ +'+pctStr(totLast,totBase)+' vs '+baseYear, '#0f6e56', 'up'));
@@ -8937,7 +8998,7 @@ function _rptPersonal(autoPrint) {
     _h2.push('</div>');
     _h2.push('<div class="st" id="sec_tabla" data-rango-kind="columnas" data-rango-years=\''+JSON.stringify(pYrs)+'\'>Detalle por empresa</div>');
     _h2.push('<div class="tw"><table>');
-    _h2.push('<thead><tr><th style="width:22%">Empresa</th>'+thYears+'<th>% Total</th><th>Base</th><th>Var. interanual</th><th>Var. vs base propia</th></tr></thead>');
+    _h2.push('<thead><tr><th style="width:22%">Empresa</th>'+thYears+'<th>% Total</th><th>Base</th><th class="rpt-var-int">Var. interanual</th><th class="rpt-var-base">Var. vs base propia</th></tr></thead>');
     _h2.push('<tbody>'+tablaRows+totRow+'</tbody></table></div>');
 
     // Observaciones cargadas por empresa (DATA.notas) — pedido explícito:
