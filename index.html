@@ -14608,9 +14608,12 @@ function _flujosNoPresentadosUpdate() {
 }
 
 // ═══════════════════════════════════════════════════════════
-//  ER MENSUAL FALTANTE — mismo criterio que flujos proyectados sin
-//  presentar: solo se evalúan empresas que YA tienen historial de
-//  carga de Estado de Resultados mensual (DATA.er_mensual), y solo se
+//  ER MENSUAL FALTANTE — a diferencia de la advertencia de flujos
+//  proyectados (que solo evalúa empresas con historial de carga por
+//  cuatrimestre), acá se evalúan TODAS las empresas activas del
+//  portafolio, no solo las que ya presentaron algún mes — pedido
+//  explícito: el reporte es sobre todas las empresas, no solo sobre
+//  los meses faltantes de las que ya tienen historial parcial. Solo se
 //  marcan como faltantes los MESES YA TRANSCURRIDOS del año en curso
 //  (el mes actual todavía no cerró, no se exige). El 1° de enero pasa
 //  a evaluar automáticamente el año nuevo, sin nada que marcar todavía.
@@ -14630,14 +14633,11 @@ function _erMensualMesesCargados(emp, anio) {
   return cargados;
 }
 
-// Empresas con al menos un año de ER mensual real cargado (para no
-// marcar como "faltante" a una empresa que nunca reportó por este
-// medio — mismo criterio que la advertencia de flujos proyectados).
-function _empresasConHistorialERMensual() {
-  return Object.keys(DATA.er_mensual || {}).filter(emp => {
-    const porAnio = DATA.er_mensual[emp];
-    return porAnio && Object.values(porAnio).some(d => d && Array.isArray(d.filas) && d.filas.length > 0);
-  });
+// Todas las empresas activas del portafolio maestro (Empresas y
+// Rubros) — universo completo, no solo las que ya cargaron algún ER
+// mensual antes.
+function _empresasActivasPortafolio() {
+  return Object.keys(rubros || {}).filter(emp => !empresasInactivas[emp]);
 }
 
 function _detectarERMensualFaltanteAnioVigente() {
@@ -14647,8 +14647,7 @@ function _detectarERMensualFaltanteAnioVigente() {
   const faltantes = [];
   if (mesActual <= 1) return faltantes; // enero: todavía no transcurrió ningún mes del año nuevo
   const mesesEsperados = []; for (let m = 1; m < mesActual; m++) mesesEsperados.push(m);
-  _empresasConHistorialERMensual().forEach(emp => {
-    if (empresasInactivas[emp]) return;
+  _empresasActivasPortafolio().forEach(emp => {
     const cargados = _erMensualMesesCargados(emp, anioVigente);
     const faltan = mesesEsperados.filter(m => !cargados.has(m));
     if (faltan.length) faltantes.push({ empresa: emp, anio: anioVigente, meses: faltan });
@@ -14657,23 +14656,19 @@ function _detectarERMensualFaltanteAnioVigente() {
   return faltantes;
 }
 
-// Agrupado por año — incluye años anteriores (desde el primer año con
-// algún dato cargado de cada empresa) además del año en curso. Años ya
-// completos (12/12 meses, o el año vigente sin meses transcurridos
-// todavía) no generan entrada.
+// Agrupado por año — desde el primer año con datos en el dashboard
+// (DATA.years) hasta el año en curso, para TODAS las empresas activas.
+// Años ya completos (12/12 meses, o el año vigente sin meses
+// transcurridos todavía) no generan entrada.
 function _detectarERMensualFaltantePorAnio() {
   const hoy = new Date();
   const anioVigente = hoy.getFullYear();
   const mesActual = hoy.getMonth() + 1;
+  const añosDash = (DATA.years || []).map(Number).filter(y => !isNaN(y));
+  const anioIniGlobal = añosDash.length ? Math.min(...añosDash) : anioVigente;
   const porAnio = {}; // anio -> [{empresa, meses}]
-  _empresasConHistorialERMensual().forEach(emp => {
-    if (empresasInactivas[emp]) return;
-    const aniosConDato = Object.keys(DATA.er_mensual[emp] || {})
-      .filter(y => DATA.er_mensual[emp][y]?.filas?.length > 0)
-      .map(Number);
-    if (!aniosConDato.length) return;
-    const anioIni = Math.min(...aniosConDato);
-    for (let anio = anioIni; anio <= anioVigente; anio++) {
+  _empresasActivasPortafolio().forEach(emp => {
+    for (let anio = anioIniGlobal; anio <= anioVigente; anio++) {
       const esperados = anio < anioVigente ? 12 : mesActual - 1;
       if (esperados <= 0) continue;
       const mesesEsperados = []; for (let m = 1; m <= esperados; m++) mesesEsperados.push(m);
@@ -14701,7 +14696,7 @@ function _erMensualFaltanteAlertaUpdate() {
       <strong style="color:#fbbf24;font-size:10px;font-family:var(--mono)">${faltantes.length} empresa${faltantes.length !== 1 ? 's' : ''} con Estado de Resultados mensual sin cargar — ${anio}</strong>
     </div>
     <div style="font-size:9px;color:#dca75e;font-family:var(--mono);line-height:1.9">${items.join('<br>')}</div>
-    <div style="font-size:8px;color:#a8762e;margin-top:6px">Se evalúan los meses ya transcurridos del año en curso (hasta el mes anterior al actual). Solo empresas con historial de carga de ER mensual.</div>
+    <div style="font-size:8px;color:#a8762e;margin-top:6px">Se evalúan los meses ya transcurridos del año en curso (hasta el mes anterior al actual), para todas las empresas activas del portafolio.</div>
   </div>`;
 }
 
