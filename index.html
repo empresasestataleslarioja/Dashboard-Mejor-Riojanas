@@ -2122,8 +2122,14 @@ self.onmessage = async (e) => {
         <div class="page-title" id="pg-title" style="margin:0;border:none;padding:0">Resumen <em>Consolidado</em></div>
       </div>
 
-      <!-- ZONA B: Acciones centrales (ocupa todo el espacio restante, scroll si no alcanza) -->
-      <div style="display:flex;align-items:center;gap:4px;padding:0 8px;overflow-x:auto;scrollbar-width:none;min-width:0">
+      <!-- ZONA B: Acciones centrales (ocupa todo el espacio restante, scroll si no alcanza).
+           La scrollbar queda VISIBLE a propósito (antes se ocultaba con
+           scrollbar-width:none) — sin eso, en ventana angosta no había
+           ninguna pista de que hubiera más botones fuera de vista; ya pasó
+           con la campana de alertas (por eso se movió a una zona fija
+           aparte, ver más abajo) y el resto de botones de esta zona seguía
+           expuesto al mismo problema. -->
+      <div style="display:flex;align-items:center;gap:4px;padding:0 8px;overflow-x:auto;min-width:0">
 
         <!-- Buscador -->
         <div style="position:relative;flex-shrink:0">
@@ -2176,7 +2182,6 @@ self.onmessage = async (e) => {
           <button onclick="exportBaseCompleta();toggleExportMenu()" class="export-menu-item">🗃 JSON — base completa</button>
           <button onclick="exportPortafolioCSV();toggleExportMenu()" class="export-menu-item">📋 CSV — portafolio</button>
           <button onclick="exportarTransExcel();toggleExportMenu()" class="export-menu-item">💸 Excel — transferencias filtradas</button>
-          <button onclick="imprimirPanelActivo();toggleExportMenu()" class="export-menu-item">🖨 PDF — panel activo</button>
           <button onclick="exportarHTMLConDatos();toggleExportMenu()" class="export-menu-item">📄 Dashboard con datos</button>
         </div>
 
@@ -2252,7 +2257,7 @@ self.onmessage = async (e) => {
           style="padding:3px 7px;background:rgba(71,255,180,.1);border:1px solid rgba(71,255,180,.35);
           color:#1a9e68;font-family:var(--mono);font-size:9.5px;font-weight:600;border-radius:3px;
           cursor:pointer;white-space:nowrap;height:24px">🔄 Auto</button>
-        <div id="cloud-status-txt-top" style="font-size:9px;color:var(--dim);font-family:var(--mono);white-space:nowrap"></div>
+        <div id="cloud-status-txt-top" style="font-size:9px;color:var(--dim);font-family:var(--mono);white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis"></div>
         <!-- Pedido explícito: botón para alternar entre la vista mobile
              automática (celular acostado) y forzar la vista de escritorio
              completa. Solo visible en ese contexto (ver
@@ -48194,6 +48199,7 @@ function updateCloudStatusBar(state, detail) {
     } else {
       topTxt.textContent = '';
     }
+    topTxt.title = topTxt.textContent; // texto completo al pasar el mouse, por si queda truncado (max-width + ellipsis)
     topTxt.style.color = s.color;
     topTxt.style.display = state === 'unconfigured' ? 'none' : 'inline';
   }
@@ -52035,11 +52041,12 @@ function _tickFrescuraSheets() {
   if (window._ultimoEstadoCloudBar !== 'ok') return; // no pisar "sincronizando…"/error
   const base = topTxt.textContent.replace(/\s*\(hace[^)]*\)\s*$/, '');
   const minAgo = Math.floor((Date.now() - window._ultimoSyncOkAt) / 60000);
-  if (minAgo < 1) { topTxt.textContent = base; return; }
+  if (minAgo < 1) { topTxt.textContent = base; topTxt.title = base; return; }
   let color = topTxt.style.color || '#47ffb4';
   if (minAgo >= 30)      color = '#ff4766';
   else if (minAgo >= 10) color = '#ff8c47';
   topTxt.textContent = base + ` (hace ${minAgo}m)`;
+  topTxt.title = topTxt.textContent;
   topTxt.style.color = color;
 }
 if (!window._frescuraTickIniciado) {
