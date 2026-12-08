@@ -31798,11 +31798,16 @@ const INFL = {
     2025:[2.2,2.4,3.7,3.0,1.5,1.6,2.0,1.9,2.1,2.2,2.5,2.8],
     // 2026: ene–oct INDEC oficial · nov–dic: REM BCRA oct/2026 (encuesta 28-30/10, publicada nov/2026)
     2026:[2.9,2.9,3.4,2.6,2.1,1.9,2.1,1.7,1.9,2.2,1.7,1.8],
-    // 2027: ene–abr REM-BCRA oct/2026 (mismo relevamiento que nov-dic/2026,
-    // sendero mensual del informe); may/2027 en adelante sin dato todavía
-    // — se completa mes a mes desde el panel "Actualización mensual IPC"
-    // a medida que el BCRA publique relevamientos con horizonte más largo.
-    2027:[1.7,1.6,1.7,1.7],
+    // 2027: ene–may REM-BCRA nov/2026 (encuesta 26-30/11, publicada
+    // 04/12/2026) — esta edición revisó ene-abr respecto del REM oct/2026
+    // (antes 1.7/1.6/1.7/1.7) y agregó may/2027. jun/2027 en adelante sin
+    // dato todavía: la cobertura de prensa de esta edición no publicó el
+    // sendero completo mes a mes más allá de may/2027 (y BCRA no es
+    // alcanzable desde este entorno para leer el informe primario
+    // completo) — se completa mes a mes desde el panel "Actualización
+    // mensual IPC" a medida que el BCRA publique relevamientos con
+    // horizonte más largo o se consiga el informe primario completo.
+    2027:[1.8,1.7,1.8,1.7,1.6],
     // 2028: sin datos todavía.
     2028:[],
   },
@@ -31815,7 +31820,7 @@ const INFL = {
   // nuevo del BCRA (primeros días de cada mes).
   remDesde: {
     2026: { mesIdx: 10, edicion: 'REM-BCRA Oct/26', fecha: '05/11/2026' }, // nov/26 en adelante
-    2027: { mesIdx: 0,  edicion: 'REM-BCRA Oct/26', fecha: '05/11/2026' }, // todo 2027 cargado hasta ahora es proyección de este mismo relevamiento
+    2027: { mesIdx: 0,  edicion: 'REM-BCRA Nov/26', fecha: '04/12/2026' }, // todo 2027 cargado hasta ahora (ene-may) es proyección de este mismo relevamiento
   },
 };
 
