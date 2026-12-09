@@ -7676,7 +7676,22 @@ function _rptCSS() {
 // Agrega un control Desde/Hasta (o un único Año si data-rango-single) al
 // lado del título y recalcula en vivo, sin tocar el resto del reporte.
 function _rptRangoJS() {
-  return `<script>
+  return `<style>
+  /* El control Desde/Hasta de abajo es interactivo (<select>), pensado para
+     la vista previa en pantalla. Al imprimir o exportar a PDF, muchos
+     motores no renderizan un <select> como combo: muestran todas sus
+     <option> concatenadas como texto plano (ej. "Desde20202021...2026
+     hasta2020...2026"), lo que además da la falsa impresión de que el
+     filtro "no funciona" una vez impreso — un <select> no se puede operar
+     en un papel/PDF. Por eso en impresión se oculta el control interactivo
+     y se muestra en su lugar una etiqueta de solo texto con el rango
+     aplicado en ese momento (ver built.lbl más abajo). */
+  .rpt-rango-print-label{display:none}
+  @media print {
+    .rpt-rango-interactive{display:none!important}
+    .rpt-rango-print-label{display:inline!important}
+  }
+  </style><script>
   (function(){
     function fmtPct(n){ return (n==null || !isFinite(n)) ? '—' : (n>=0?'+':'')+n.toFixed(2)+'%'; }
     function clsPct(n){ return (n==null || !isFinite(n)) ? '' : (n>=0?'up':'dn'); }
@@ -7691,21 +7706,28 @@ function _rptRangoJS() {
       var ctrl = document.createElement('span');
       ctrl.className = 'rpt-rango-ctrl';
       ctrl.style.cssText = 'font-weight:400;text-transform:none;letter-spacing:0;font-size:7pt;color:#777;display:inline-flex;gap:4px;align-items:center;font-family:monospace;flex-shrink:0';
+      var wrap = document.createElement('span');
+      wrap.className = 'rpt-rango-interactive';
+      wrap.style.cssText = 'display:inline-flex;gap:4px;align-items:center';
       var selStyle = 'font-size:7pt;font-family:monospace;padding:1px 3px;border:1px solid #ccc;border-radius:2px;background:#fff;color:#333';
       var selD = null;
       if (!single) {
-        ctrl.appendChild(document.createTextNode('Desde'));
+        wrap.appendChild(document.createTextNode('Desde'));
         selD = document.createElement('select'); selD.style.cssText = selStyle;
         years.forEach(function(y){ var o=document.createElement('option'); o.value=y; o.textContent=y; if(y===desde) o.selected=true; selD.appendChild(o); });
-        ctrl.appendChild(selD);
-        ctrl.appendChild(document.createTextNode('hasta'));
+        wrap.appendChild(selD);
+        wrap.appendChild(document.createTextNode('hasta'));
       } else {
-        ctrl.appendChild(document.createTextNode('Año'));
+        wrap.appendChild(document.createTextNode('Año'));
       }
       var selH = document.createElement('select'); selH.style.cssText = selStyle;
       years.forEach(function(y){ var o=document.createElement('option'); o.value=y; o.textContent=y; if(y===hasta) o.selected=true; selH.appendChild(o); });
-      ctrl.appendChild(selH);
-      return { ctrl: ctrl, selD: selD, selH: selH };
+      wrap.appendChild(selH);
+      var lbl = document.createElement('span');
+      lbl.className = 'rpt-rango-print-label';
+      ctrl.appendChild(wrap);
+      ctrl.appendChild(lbl);
+      return { ctrl: ctrl, selD: selD, selH: selH, lbl: lbl };
     }
 
     function aplicarFilas(sib, desde, hasta, years){
@@ -7826,6 +7848,7 @@ function _rptRangoJS() {
           function aplicar(){
             var d = single ? built.selH.value : built.selD.value, h = built.selH.value;
             if (years.indexOf(d) > years.indexOf(h)) { var t=d; d=h; h=t; }
+            built.lbl.textContent = single ? h : (d + '–' + h);
             if (kind === 'filas') aplicarFilas(sib, d, h, years);
             else if (kind === 'columnas') aplicarColumnas(sib, d, h, years);
             else if (kind === 'ranking') aplicarRanking(sib, d, h, modo, color, rawItems, fmtKind, topN);
