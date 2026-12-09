@@ -7256,6 +7256,7 @@ function imprimirPanelActivo() {
   else if (panelId === 'presupuesto')    reportHTML = _rptPresupuesto();
   else if (panelId === 'rubros')         reportHTML = _rptEmpresasRubros();
   else if (panelId === 'empresa')        reportHTML = _rptERMensual();
+  else if (panelId === 'exportaciones')  reportHTML = _rptExportaciones();
   else if (panelId === 'transferencias') {
     try {
       reportHTML = _rptTransferencias();
@@ -8791,6 +8792,97 @@ function _rptERMensual() {
     + _rptHeader('Estado de Resultados', subt)
     + instLine
     + bloques
+    + _rptFooter()
+    + '</div></body></html>';
+}
+
+// Reporte imprimible de Exportaciones — antes este panel no tenía reporte
+// propio y caía en _imprimirPanelFallback(), que hace window.print()
+// directo sobre el DOM en vivo: ahí los gráficos de torta (Chart.js,
+// responsive) se redibujaban con el ancho de la hoja impresa y perdían la
+// forma circular, y tampoco había vista previa (pedido explícito: arreglar
+// ambas cosas). Como el resto de los reportes, se arma con los gráficos ya
+// capturados como PNG (_rptCanvasPng) — una imagen con su proporción ya
+// fija no se deforma al imprimir, a diferencia de un <canvas> en vivo.
+function _rptExportaciones() {
+  const selEmp  = document.getElementById('sel-exportaciones-emp')?.value || '';
+  const selAnio = document.getElementById('sel-exportaciones-anio')?.value || '';
+  const subt = (selEmp || 'Todas las empresas') + ' · ' + (selAnio ? 'año ' + selAnio : 'todos los años');
+
+  let filas = [];
+  Object.entries(DATA.exportaciones || {}).forEach(([emp, porAnio]) => {
+    if (selEmp && emp !== selEmp) return;
+    Object.entries(porAnio || {}).forEach(([anio, bloque]) => {
+      if (selAnio && anio !== selAnio) return;
+      (bloque.filas || []).forEach(f => filas.push({ emp, anio, ...f }));
+    });
+  });
+  filas.sort((a,b) => a.emp.localeCompare(b.emp,'es') || b.anio.localeCompare(a.anio) || (b.totalUsd||0) - (a.totalUsd||0));
+
+  const totalUsd = filas.reduce((s,f) => s + (parseFloat(f.totalUsd) || 0), 0);
+  const empresasInvolucradas = new Set(filas.map(f => f.emp)).size;
+  const paisesDestino = new Set(filas.map(f => f.paisDestino).filter(Boolean)).size;
+
+  const kpis = `<div class="kg">
+    ${_rptKpi('Total exportado', _fmtExportUsd(totalUsd), 'USD', '#185fa5')}
+    ${_rptKpi('Empresas exportadoras', empresasInvolucradas, selEmp ? selEmp : 'en el recorte', '#0f6e56')}
+    ${_rptKpi('Países destino', paisesDestino, 'distintos', '#534ab7')}
+    ${_rptKpi('Líneas de producto', filas.length, 'filas cargadas', '#ba7517')}
+  </div>`;
+
+  // Mismos gráficos ya renderizados en pantalla (Total general + uno por
+  // empresa con datos, ver buildExportaciones/_renderExportPaisPie) — se
+  // capturan tal cual están, así que respetan el filtro de año aplicado en
+  // el panel (los gráficos de torta ignoran el filtro de empresa a
+  // propósito, igual que en pantalla).
+  const chartTotal = _rptChartCard('Participación por país — Total general', '% del total USD (todas las empresas)', _rptCanvasPng('ch-exp-pais-total'));
+  const contEmp = document.getElementById('exp-pies-empresas');
+  const nombresEmp = contEmp ? Array.from(contEmp.querySelectorAll('.card-hd-title')).map(el => el.textContent.replace('Participación por país — ','')) : [];
+  const chartsEmp = nombresEmp.map((emp, i) => _rptChartCard('Participación por país — ' + emp, '% del total USD', _rptCanvasPng('ch-exp-pais-emp-' + i))).filter(Boolean);
+  const gridChartsEmp = chartsEmp.length
+    ? `<div class="st">Participación por país — por empresa</div><div class="gridExpPies">${chartsEmp.join('')}</div>`
+    : '';
+
+  let tablaHtml;
+  if (!filas.length) {
+    tablaHtml = '<div style="text-align:center;color:#888;padding:20px;border:.5px solid #ddd;border-radius:6px">Sin exportaciones cargadas para el recorte actual.</div>';
+  } else {
+    let grupoActual = null;
+    const bodyRows = filas.map(f => {
+      let grupoHtml = '';
+      const claveGrupo = f.emp + '|' + f.anio;
+      if (claveGrupo !== grupoActual) {
+        grupoActual = claveGrupo;
+        const bloque = DATA.exportaciones[f.emp][f.anio];
+        grupoHtml = `<tr style="background:#f0f4fb"><td colspan="5" style="padding:6px 8px;font-weight:700;color:#185fa5">${f.emp} — ${f.anio}</td>
+          <td style="padding:6px 8px;font-weight:700;text-align:right;color:#185fa5">${_fmtExportUsd(bloque.totalUsd||0)}</td></tr>`;
+      }
+      return grupoHtml + `<tr>
+        <td></td>
+        <td>${f.producto || ''}</td>
+        <td style="text-align:right">${(parseFloat(f.cantidad)||0).toLocaleString('es-AR')}</td>
+        <td>${f.unidad || ''}</td>
+        <td>${f.paisDestino || ''}</td>
+        <td style="text-align:right">${_fmtExportUsd(parseFloat(f.totalUsd)||0)}</td>
+      </tr>`;
+    }).join('');
+    tablaHtml = `<div class="tw"><table>
+      <thead><tr><th>Empresa / Año</th><th>Producto</th><th>Cantidad</th><th>Unidad</th><th>País destino</th><th>Total USD</th></tr></thead>
+      <tbody>${bodyRows}</tbody>
+      <tfoot><tr><td colspan="5" style="padding:7px 8px;font-weight:700;text-align:right;border-top:2px solid #ddd">TOTAL GENERAL${selEmp||selAnio?' (filtrado)':''}</td>
+        <td style="padding:7px 8px;font-weight:700;text-align:right;border-top:2px solid #ddd;color:#185fa5">${_fmtExportUsd(totalUsd)}</td></tr></tfoot>
+    </table></div>`;
+  }
+
+  const cssExp = `<style>.gridExpPies{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-bottom:12px}</style>`;
+
+  return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Exportaciones</title>'+_rptCSS()+cssExp+'</head><body><div class="pg">'
+    + _rptHeader('Exportaciones', subt)
+    + kpis
+    + chartTotal
+    + gridChartsEmp
+    + '<div class="st">Detalle</div>'
+    + tablaHtml
     + _rptFooter()
     + '</div></body></html>';
 }
