@@ -24189,22 +24189,57 @@ function _rptAutoridades() {
 function _exportarAutoridadesExcel(filas, subt, opts) {
   if (!filas || !filas.length) { alert('No hay autoridades para exportar con los filtros actuales.'); return; }
   const doExport = () => {
-    const data = filas.map(a => {
-      const row = {
-        'Empresa': a.empresa || '',
-        'Apellido y Nombre': a.nombre || '',
-      };
-      if (opts.mostrarDNI) row['DNI'] = a.dni ? _fmtDNI(a.dni) : '';
-      row['Cargo'] = a.cargo || '';
-      if (opts.mostrarHonorarios) row['Percibe Honorarios'] = a.honorarios === 'SI' ? 'SÍ' : a.honorarios === 'NO' ? 'NO' : '';
-      row['Desde'] = a.desde ? _fmtFechaAutoridad(a.desde) : '';
-      row['Hasta'] = a.hasta ? _fmtFechaAutoridad(a.hasta) : 'VIGENTE';
-      return row;
+    // Formato tipo "tarjeta por empresa", como en la previsualización — la
+    // librería Excel bundleada (SheetJS Community, sin la versión Pro) no
+    // graba estilos de celda al escribir (negrita/color: probado y
+    // descartado), así que el formato acá pasa por ESTRUCTURA: una sección
+    // por empresa con su nombre en una fila combinada a todo el ancho,
+    // en vez de repetirlo como columna en cada fila. El orden de empresas
+    // es el mismo que ya traía `filas` (empresa → jerarquía de cargo →
+    // nombre, ver _construirReporteAutoridades) — no se reordena acá,
+    // solo se agrupan filas consecutivas de la misma empresa, igual
+    // criterio que usan las tarjetas de la previsualización.
+    const headerRow = ['Apellido y Nombre'];
+    if (opts.mostrarDNI) headerRow.push('DNI');
+    headerRow.push('Cargo');
+    if (opts.mostrarHonorarios) headerRow.push('Percibe Honorarios');
+    headerRow.push('Desde', 'Hasta');
+    const nCols = headerRow.length;
+
+    const grupos = [];
+    let grupoActual = null;
+    filas.forEach(a => {
+      if (!grupoActual || grupoActual.empresa !== a.empresa) {
+        grupoActual = { empresa: a.empresa, items: [] };
+        grupos.push(grupoActual);
+      }
+      grupoActual.items.push(a);
     });
-    const ws = XLSX.utils.json_to_sheet(data);
-    const colWidths = [{wch:30},{wch:28}];
+
+    const aoa = [[`AUTORIDADES — ${subt}`], []];
+    const merges = [{ s:{r:0,c:0}, e:{r:0,c:nCols-1} }];
+
+    grupos.forEach(g => {
+      const inactiva = empresasInactivas[g.empresa] ? ' (INACTIVA)' : '';
+      merges.push({ s:{r:aoa.length,c:0}, e:{r:aoa.length,c:nCols-1} });
+      aoa.push([`${g.empresa}${inactiva}`]);
+      aoa.push(headerRow.slice());
+      g.items.forEach(a => {
+        const row = [a.nombre || ''];
+        if (opts.mostrarDNI) row.push(a.dni ? _fmtDNI(a.dni) : '');
+        row.push(a.cargo || '');
+        if (opts.mostrarHonorarios) row.push(a.honorarios === 'SI' ? 'SÍ' : a.honorarios === 'NO' ? 'NO' : '');
+        row.push(a.desde ? _fmtFechaAutoridad(a.desde) : '', a.hasta ? _fmtFechaAutoridad(a.hasta) : 'VIGENTE');
+        aoa.push(row);
+      });
+      aoa.push([]); // separador en blanco antes de la próxima empresa
+    });
+
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!merges'] = merges;
+    const colWidths = [{wch:30}];
     if (opts.mostrarDNI) colWidths.push({wch:14});
-    colWidths.push({wch:20});
+    colWidths.push({wch:22});
     if (opts.mostrarHonorarios) colWidths.push({wch:16});
     colWidths.push({wch:12},{wch:12});
     ws['!cols'] = colWidths;
