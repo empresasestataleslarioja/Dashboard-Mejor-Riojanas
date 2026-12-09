@@ -7815,6 +7815,19 @@ function _rptRangoJS() {
     window._rptInitRangos = function(){
       document.querySelectorAll('[data-rango-kind]').forEach(function(anchor){
         try {
+          // Idempotencia: al imprimir, "🖨 Imprimir" serializa el HTML del
+          // iframe ya montado (outerHTML, con el control Desde/Hasta ya
+          // construido) hacia una ventana nueva, donde este mismo script se
+          // vuelve a ejecutar desde cero. Sin esta guarda, se reconstruía el
+          // control ahí de nuevo con los valores por DEFECTO (perdiendo la
+          // selección ya aplicada en la vista previa) y, peor, el título se
+          // capturaba vía anchor.textContent incluyendo el texto del
+          // control viejo (todas sus <option> concatenadas) — de ahí el
+          // texto ilegible en lo impreso. El filtro ya aplicado (qué
+          // filas/columnas quedaron ocultas) viaja perfecto en el HTML
+          // serializado por sí solo (es un style=display:none más), así
+          // que un anchor ya inicializado no necesita tocarse de nuevo acá.
+          if (anchor.querySelector('.rpt-rango-ctrl')) return;
           var kind = anchor.dataset.rangoKind;
           var years = JSON.parse(anchor.dataset.rangoYears || '[]');
           if (years.length < 2) return;
@@ -24037,6 +24050,25 @@ function _construirReporteAutoridades(selEmp, verHistorial, ocultarSuplentes, oc
         </div>`;
   }
 
+  // Autoridades sin DNI cargado — pedido explícito. Usa las MISMAS filas ya
+  // filtradas (selEmp/verHistorial/ocultarSuplentes) para que el aviso
+  // hable de lo que efectivamente se está mostrando en el reporte,
+  // independiente de si la columna DNI está tildada para mostrarse o no
+  // (mostrarDNI solo controla una columna de presentación, no qué se
+  // considera "cargado"). Solo aparece cuando falta algo — no hay cartel
+  // verde de "todo cargado" para no sumar ruido visual cada vez que está
+  // todo en orden.
+  let sinDniHtml = '';
+  if (!ocultarAdvertencias) {
+    const _sinDni = filas.filter(a => !a.dni);
+    if (_sinDni.length) {
+      sinDniHtml = `<div style="margin:14px 0;padding:10px 14px;border:1px solid #c0392b55;background:#fdecea;border-radius:4px">
+          <div style="font-weight:700;color:#c0392b;font-size:10.5px;margin-bottom:4px">⚠ ${_sinDni.length} autoridad${_sinDni.length!==1?'es':''} sin DNI cargado</div>
+          <div style="font-size:9.5px;color:#7a2a20;line-height:1.7">${_sinDni.map(a => `${a.empresa} — ${a.nombre||'(sin nombre)'} (${a.cargo||'—'})`).join(' · ')}</div>
+        </div>`;
+    }
+  }
+
   // Pedido explícito: que entren 3 tarjetas por fila (o 2 si el espacio
   // real lo complica), sin partir el renglón en dos líneas. Ancho mínimo
   // de columna bajado para que quepan varias por fila; tipografía y
@@ -24088,6 +24120,7 @@ function _construirReporteAutoridades(selEmp, verHistorial, ocultarSuplentes, oc
     + _rptHeader('Autoridades', subt, ocultarFecha)
     + kpisAut
     + faltantesHtml
+    + sinDniHtml
     + cardsHtml
     + _rptFooter()
     + '</div></body></html>';
@@ -24132,7 +24165,7 @@ function _rptAutoridades() {
   };
   const chkSuplentes    = _mkChk('Sin suplentes', 'No incluir Directores Suplentes ni Síndicos Suplentes.');
   const chkFecha        = _mkChk('Ocultar fechas', 'No incluir la fecha/hora de emisión en el encabezado.');
-  const chkAdvertencias = _mkChk('Ocultar advertencias', 'No incluir el cartel de empresas activas sin autoridades vigentes cargadas.');
+  const chkAdvertencias = _mkChk('Ocultar advertencias', 'No incluir el cartel de empresas activas sin autoridades vigentes cargadas ni el de autoridades sin DNI cargado.');
   const chkDNI          = _mkChk('Mostrar DNI', 'Incluir el DNI de cada autoridad junto al nombre.');
   const chkHonorarios   = _mkChk('Mostrar Honorarios', 'Incluir si percibe honorarios por esa función.');
 
