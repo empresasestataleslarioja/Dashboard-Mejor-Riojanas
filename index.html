@@ -23988,7 +23988,7 @@ function _construirReporteAutoridades(selEmp, verHistorial, ocultarSuplentes, oc
       <div class="cardAut-fields">
         ${mostrarDNI ? `<span class="cardAut-val" style="width:56px">${a.dni ? _fmtDNI(a.dni) : '—'}</span>` : ''}
         <span class="cardAut-val" style="width:84px">${a.cargo || '—'}</span>
-        ${mostrarHonorarios ? `<span class="cardAut-val" style="width:42px;color:${honorColor}">${honorValor}</span>` : ''}
+        ${mostrarHonorarios ? `<span class="cardAut-val" style="width:100px;color:${honorColor}">${honorValor}</span>` : ''}
       </div>
     </div>`;
   };
@@ -24002,7 +24002,7 @@ function _construirReporteAutoridades(selEmp, verHistorial, ocultarSuplentes, oc
   const headerLabels = `<div class="cardAut-hlbls">
       ${mostrarDNI ? '<span class="cardAut-hlbl" style="width:56px">DNI</span>' : ''}
       <span class="cardAut-hlbl" style="width:84px">Cargo</span>
-      ${mostrarHonorarios ? '<span class="cardAut-hlbl" style="width:42px">Percibe<br>honorarios</span>' : ''}
+      ${mostrarHonorarios ? '<span class="cardAut-hlbl" style="width:100px">Percibe honorarios o<br>remuneración equivalente</span>' : ''}
     </div>`;
 
   let cardsHtml;
@@ -24258,7 +24258,7 @@ function _exportarAutoridadesExcel(filas, subt, opts) {
     const headerRow = ['Apellido y Nombre'];
     if (opts.mostrarDNI) headerRow.push('DNI');
     headerRow.push('Cargo');
-    if (opts.mostrarHonorarios) headerRow.push('Percibe Honorarios');
+    if (opts.mostrarHonorarios) headerRow.push('Percibe honorarios o remuneración equivalente');
     headerRow.push('Desde', 'Hasta');
     const nCols = headerRow.length;
 
@@ -24296,7 +24296,7 @@ function _exportarAutoridadesExcel(filas, subt, opts) {
     const colWidths = [{wch:30}];
     if (opts.mostrarDNI) colWidths.push({wch:14});
     colWidths.push({wch:22});
-    if (opts.mostrarHonorarios) colWidths.push({wch:16});
+    if (opts.mostrarHonorarios) colWidths.push({wch:34});
     colWidths.push({wch:12},{wch:12});
     ws['!cols'] = colWidths;
 
