@@ -9017,8 +9017,14 @@ function _rptPersonal(autoPrint) {
       const ic       = vi===null?'':(parseFloat(vi)>=0?'up':'dn');
       const bc       = vb===null?'':(parseFloat(vb)>=0?'up':'dn');
       const baseCol  = empBase ? `<span style="font-size:7pt;color:#555">${empBase}</span>` : '—';
-      // % del total en último año disponible
-      const pctTot   = totLast && vL ? (vL/totLast*100).toFixed(2)+'%' : '—';
+      // % del total en lastY (el último año del portafolio, no el último
+      // año CON DATOS de esta empresa en particular — antes usaba vL, que
+      // para una empresa sin dotación cargada en lastY tomaba su último
+      // valor histórico (de años atrás) y lo dividía por el total ACTUAL
+      // del portafolio, dando un % inflado/sin sentido para una empresa
+      // que hoy figura con "—" empleados).
+      const vLastY   = _persGetTotal(d, lastY);
+      const pctTot   = totLast && vLastY ? (vLastY/totLast*100).toFixed(2)+'%' : '—';
       return `<tr><td>${d.e}</td>
         ${pYrs.map(y=>`<td data-year="${y}" data-val="${_persGetTotal(d,y)||''}">${_persGetTotal(d,y)||'—'}</td>`).join('')}
         <td style="font-size:9pt;color:#555">${pctTot}</td>
@@ -24081,7 +24087,7 @@ function _construirReporteAutoridades(selEmp, verHistorial, ocultarSuplentes, oc
   const cssCardsAut = `<style>
     .gridAut{display:grid;grid-template-columns:repeat(auto-fill,minmax(${colMin}px,1fr));gap:8px;margin-bottom:12px;justify-content:start}
     .cardAut{border:.5px solid #ddd;border-radius:6px;background:#fff;page-break-inside:avoid}
-    .cardAut-h{background:#f0f4fb;border-bottom:1px solid #d7e3f5;padding:6px 8px;font-weight:700;font-size:8.5pt;color:#185fa5;font-family:'Source Sans 3',Arial,sans-serif;display:flex;justify-content:space-between;align-items:flex-end;gap:8px}
+    .cardAut-h{background:#f0f4fb;border-bottom:1px solid #d7e3f5;padding:6px 8px;font-weight:700;font-size:8.5pt;color:#185fa5;font-family:'Source Sans 3',Arial,sans-serif;display:flex;justify-content:space-between;align-items:center;gap:8px}
     .cardAut-hlbls{display:flex;gap:8px;flex-shrink:0}
     .cardAut-hlbl{font-size:5pt;color:#6a8bb3;font-weight:700;text-transform:uppercase;letter-spacing:.03em;line-height:1.3;text-align:center}
     .cardAut-b{padding:3px 8px 5px}
