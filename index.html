@@ -8851,13 +8851,19 @@ function _rptExportaciones() {
     const bodyRows = filas.map(f => {
       let grupoHtml = '';
       const claveGrupo = f.emp + '|' + f.anio;
+      // Mismas 6 columnas que cubre el encabezado de grupo en la tabla real
+      // del panel (Empresa+Año+Producto+Cantidad+Unidad+País, colspan=6,
+      // dejando Total USD aparte) — antes acá se fusionaba Empresa+Año en
+      // una sola columna, perdiendo esa correspondencia 1 a 1 de columnas
+      // con la tabla en pantalla.
       if (claveGrupo !== grupoActual) {
         grupoActual = claveGrupo;
         const bloque = DATA.exportaciones[f.emp][f.anio];
-        grupoHtml = `<tr style="background:#f0f4fb"><td colspan="5" style="padding:6px 8px;font-weight:700;color:#185fa5">${f.emp} — ${f.anio}</td>
+        grupoHtml = `<tr style="background:#f0f4fb"><td colspan="6" style="padding:6px 8px;font-weight:700;color:#185fa5">${f.emp} — ${f.anio}</td>
           <td style="padding:6px 8px;font-weight:700;text-align:right;color:#185fa5">${_fmtExportUsd(bloque.totalUsd||0)}</td></tr>`;
       }
       return grupoHtml + `<tr>
+        <td></td>
         <td></td>
         <td>${f.producto || ''}</td>
         <td style="text-align:right">${(parseFloat(f.cantidad)||0).toLocaleString('es-AR')}</td>
@@ -8867,9 +8873,9 @@ function _rptExportaciones() {
       </tr>`;
     }).join('');
     tablaHtml = `<div class="tw"><table>
-      <thead><tr><th>Empresa / Año</th><th>Producto</th><th>Cantidad</th><th>Unidad</th><th>País destino</th><th>Total USD</th></tr></thead>
+      <thead><tr><th>Empresa</th><th>Año</th><th>Producto</th><th>Cantidad</th><th>Unidad</th><th>País destino</th><th>Total USD</th></tr></thead>
       <tbody>${bodyRows}</tbody>
-      <tfoot><tr><td colspan="5" style="padding:7px 8px;font-weight:700;text-align:right;border-top:2px solid #ddd">TOTAL GENERAL${selEmp||selAnio?' (filtrado)':''}</td>
+      <tfoot><tr><td colspan="6" style="padding:7px 8px;font-weight:700;text-align:right;border-top:2px solid #ddd">TOTAL GENERAL${selEmp||selAnio?' (filtrado)':''}</td>
         <td style="padding:7px 8px;font-weight:700;text-align:right;border-top:2px solid #ddd;color:#185fa5">${_fmtExportUsd(totalUsd)}</td></tr></tfoot>
     </table></div>`;
   }
