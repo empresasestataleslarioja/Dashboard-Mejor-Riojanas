@@ -8854,11 +8854,10 @@ function _rptExportaciones() {
       if (claveGrupo !== grupoActual) {
         grupoActual = claveGrupo;
         const bloque = DATA.exportaciones[f.emp][f.anio];
-        grupoHtml = `<tr style="background:#f0f4fb"><td colspan="6" style="padding:6px 8px;font-weight:700;color:#185fa5">${f.emp} — ${f.anio}</td>
+        grupoHtml = `<tr style="background:#f0f4fb"><td colspan="5" style="padding:6px 8px;font-weight:700;color:#185fa5">${f.emp} — ${f.anio}</td>
           <td style="padding:6px 8px;font-weight:700;text-align:right;color:#185fa5">${_fmtExportUsd(bloque.totalUsd||0)}</td></tr>`;
       }
       return grupoHtml + `<tr>
-        <td></td>
         <td></td>
         <td>${f.producto || ''}</td>
         <td style="text-align:right">${(parseFloat(f.cantidad)||0).toLocaleString('es-AR')}</td>
@@ -8868,24 +8867,22 @@ function _rptExportaciones() {
       </tr>`;
     }).join('');
     tablaHtml = `<div class="tw"><table>
-      <thead><tr><th>Empresa</th><th>Año</th><th>Producto</th><th>Cantidad</th><th>Unidad</th><th>País destino</th><th>Total USD</th></tr></thead>
+      <thead><tr><th>Empresa / Año</th><th>Producto</th><th>Cantidad</th><th>Unidad</th><th>País destino</th><th>Total USD</th></tr></thead>
       <tbody>${bodyRows}</tbody>
-      <tfoot><tr><td colspan="6" style="padding:7px 8px;font-weight:700;text-align:right;border-top:2px solid #ddd">TOTAL GENERAL${selEmp||selAnio?' (filtrado)':''}</td>
+      <tfoot><tr><td colspan="5" style="padding:7px 8px;font-weight:700;text-align:right;border-top:2px solid #ddd">TOTAL GENERAL${selEmp||selAnio?' (filtrado)':''}</td>
         <td style="padding:7px 8px;font-weight:700;text-align:right;border-top:2px solid #ddd;color:#185fa5">${_fmtExportUsd(totalUsd)}</td></tr></tfoot>
     </table></div>`;
   }
 
   const cssExp = `<style>.gridExpPies{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-bottom:12px}</style>`;
 
-  // Mismo orden que el panel en pantalla: KPIs, tabla de detalle, gráfico
-  // de torta "Total general" y, por último, el grid de tortas por empresa.
   return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Exportaciones</title>'+_rptCSS()+cssExp+'</head><body><div class="pg">'
     + _rptHeader('Exportaciones', subt)
     + kpis
-    + '<div class="st">Detalle</div>'
-    + tablaHtml
     + chartTotal
     + gridChartsEmp
+    + '<div class="st">Detalle</div>'
+    + tablaHtml
     + _rptFooter()
     + '</div></body></html>';
 }
