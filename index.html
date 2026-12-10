@@ -8488,6 +8488,19 @@ function _rptEmpresasRubros() {
       overflow: hidden !important;
       font-size: 7.5pt !important;
     }
+    /* Misma tipografía que el reporte de Autoridades: el texto libre
+       (Tipo Societario, Actividad, Instrumento de creación, Observaciones)
+       en Source Sans 3 en vez del monoespaciado por defecto de las tablas
+       de reportes (_rptCSS, pensado para columnas numéricas) — CUIT y
+       Constitución quedan en monoespaciada, igual que un DNI en
+       Autoridades (dato corto y estructurado). No cambia el ancho de
+       columnas ni ningún otro aspecto de la distribución ya aprobada. */
+    .rpt-ficha-emp td:nth-child(3),
+    .rpt-ficha-emp td:nth-child(4),
+    .rpt-ficha-emp td:nth-child(6),
+    .rpt-ficha-emp td:nth-child(7) {
+      font-family: 'Source Sans 3', Arial, sans-serif !important;
+    }
     /* Pedido explícito: CUIT, tipo societario y fecha de Constitución
        tienen que estar SIEMPRE en una sola línea, pase lo que pase.
        white-space:nowrap lo garantiza; overflow:hidden es el resguardo
