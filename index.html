@@ -1363,6 +1363,16 @@ body.layout-compacto .kpi-value { font-size: 20px; }
    Mismo criterio de compactación ya usado en #tbl-autoridades. */
 #tbl-exportaciones th { padding:5px 8px; font-size:8px; }
 #tbl-exportaciones td { padding:3px 8px; font-size:9px; }
+/* Pedido explícito: una tarjeta por empresa con la empresa y el año como
+   título (en vez de columnas Empresa/Año vacías en cada fila de producto,
+   que dejaban la tabla con muchos huecos) — igual criterio que las
+   tarjetas de Autoridades. */
+.expCard { border:1px solid var(--bd2); border-radius:6px; margin-bottom:10px; overflow:hidden; }
+.expCard-h { display:flex; align-items:baseline; gap:8px; padding:6px 10px; background:var(--s2); border-bottom:1px solid var(--bd2); }
+.expCard-h .expCard-emp { font-weight:700; color:var(--text); font-size:10.5px; }
+.expCard-h .expCard-anio { color:var(--dim); font-size:9px; }
+.expCard-h .expCard-total { margin-left:auto; font-weight:700; color:var(--acc); font-size:10px; }
+#tbl-exportaciones table.tbl th:first-child, #tbl-exportaciones table.tbl td:first-child { text-align:left; }
 .tbl tr:last-child td { border-bottom:none; }
 .tbl tr:hover td { background:var(--s2); }
 .tbl .r { text-align:right; font-variant-numeric:tabular-nums; }
@@ -5235,7 +5245,7 @@ self.onmessage = async (e) => {
     </div>
 
     <div style="overflow-x:auto">
-      <table class="tbl" id="tbl-exportaciones" style="font-size:9.5px"></table>
+      <div id="tbl-exportaciones" style="font-size:9.5px"></div>
     </div>
   </div>
 
@@ -8883,48 +8893,50 @@ function _rptExportaciones() {
     ? `<div class="st">Participación por país — por empresa</div><div class="gridExpPies">${chartsEmp.join('')}</div>`
     : '';
 
+  // Una tarjeta por empresa+año (empresa y año como título, no como
+  // columnas vacías en cada fila de producto) — mismo criterio que las
+  // tarjetas de Autoridades, y que el panel en pantalla. Producto en 1
+  // sola línea (con "…" si no entra), igual que en el panel.
   let tablaHtml;
   if (!filas.length) {
     tablaHtml = '<div style="text-align:center;color:#888;padding:20px;border:.5px solid #ddd;border-radius:6px">Sin exportaciones cargadas para el recorte actual.</div>';
   } else {
+    const grupos = [];
     let grupoActual = null;
-    const bodyRows = filas.map(f => {
-      let grupoHtml = '';
-      const claveGrupo = f.emp + '|' + f.anio;
-      // Mismas 6 columnas que cubre el encabezado de grupo en la tabla real
-      // del panel (Empresa+Año+Producto+Cantidad+Unidad+País, colspan=6,
-      // dejando Total USD aparte) — antes acá se fusionaba Empresa+Año en
-      // una sola columna, perdiendo esa correspondencia 1 a 1 de columnas
-      // con la tabla en pantalla.
-      if (claveGrupo !== grupoActual) {
-        grupoActual = claveGrupo;
-        const bloque = DATA.exportaciones[f.emp][f.anio];
-        grupoHtml = `<tr style="background:#f0f4fb"><td colspan="6" style="padding:6px 8px;font-weight:700;color:#185fa5">${f.emp} — ${f.anio}</td>
-          <td style="padding:6px 8px;font-weight:700;text-align:right;color:#185fa5">${_fmtExportUsd(bloque.totalUsd||0)}</td></tr>`;
+    filas.forEach(f => {
+      const clave = f.emp + '|' + f.anio;
+      if (!grupoActual || grupoActual.clave !== clave) {
+        grupoActual = { clave, emp: f.emp, anio: f.anio, items: [] };
+        grupos.push(grupoActual);
       }
-      return grupoHtml + `<tr>
-        <td></td>
-        <td></td>
+      grupoActual.items.push(f);
+    });
+    const cards = grupos.map(g => {
+      const bloque = DATA.exportaciones[g.emp][g.anio];
+      const filasHtml = g.items.map(f => `<tr>
         <td style="text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${(f.producto||'').replace(/"/g,'&quot;')}">${f.producto || ''}</td>
         <td style="text-align:right">${(parseFloat(f.cantidad)||0).toLocaleString('es-AR')}</td>
         <td style="text-align:left">${f.unidad || ''}</td>
         <td style="text-align:left">${f.paisDestino || ''}</td>
         <td style="text-align:right">${_fmtExportUsd(parseFloat(f.totalUsd)||0)}</td>
-      </tr>`;
+      </tr>`).join('');
+      return `<div class="expCard">
+        <div class="expCard-h">
+          <span class="expCard-emp">${g.emp}</span>
+          <span class="expCard-anio">${g.anio}</span>
+          <span class="expCard-total">${_fmtExportUsd(bloque.totalUsd||0)}</span>
+        </div>
+        <table>
+          <colgroup><col style="width:42%"><col style="width:11%"><col style="width:11%"><col style="width:17%"><col style="width:19%"></colgroup>
+          <thead><tr><th style="text-align:left">Producto</th><th>Cantidad</th><th style="text-align:left">Unidad</th><th style="text-align:left">País destino</th><th>Total USD</th></tr></thead>
+          <tbody>${filasHtml}</tbody>
+        </table>
+      </div>`;
     }).join('');
-    // Anchos explícitos — _rptCSS pone table-layout:fixed (reparte el ancho
-    // igual entre columnas si no se le da una pista), y con nombres de
-    // producto reales (largos: "Pulpa de Tomate Concentrada x 1020G -
-    // Marca PURITAS") esa columna quedaba angosta y el texto se partía en
-    // 2-3 líneas, anulando visualmente la compactación de filas — pedido
-    // explícito: que las filas se vean compactas también con datos reales.
-    tablaHtml = `<div class="tw"><table>
-      <colgroup><col style="width:15%"><col style="width:6%"><col style="width:33%"><col style="width:9%"><col style="width:9%"><col style="width:14%"><col style="width:14%"></colgroup>
-      <thead><tr><th>Empresa</th><th style="text-align:left">Año</th><th style="text-align:left">Producto</th><th>Cantidad</th><th style="text-align:left">Unidad</th><th style="text-align:left">País destino</th><th>Total USD</th></tr></thead>
-      <tbody>${bodyRows}</tbody>
-      <tfoot><tr><td colspan="6" style="padding:7px 8px;font-weight:700;text-align:right;border-top:2px solid #ddd">TOTAL GENERAL${selEmp||selAnio?' (filtrado)':''}</td>
-        <td style="padding:7px 8px;font-weight:700;text-align:right;border-top:2px solid #ddd;color:#185fa5">${_fmtExportUsd(totalUsd)}</td></tr></tfoot>
-    </table></div>`;
+    tablaHtml = cards + `<div style="display:flex;justify-content:flex-end;gap:14px;padding:7px 8px;font-weight:700;border-top:2px solid #ddd">
+      <span>TOTAL GENERAL${selEmp||selAnio?' (filtrado)':''}</span>
+      <span style="color:#185fa5">${_fmtExportUsd(totalUsd)}</span>
+    </div>`;
   }
 
   // El panel de Exportaciones en pantalla NO sigue la convención
@@ -8948,10 +8960,19 @@ function _rptExportaciones() {
   // tamaño consistente sea cual sea el ancho de la tarjeta — pedido
   // explícito.
   const cssExp = `<style>
-    .gridExpPies{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-bottom:12px}
+    .gridExpPies{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;margin-bottom:12px}
     .pg .chart-title, .pg .st, .pg th, .pg td, .pg .kl { font-family: var(--rpt-sans) !important; }
     .pg .chart-unit, .pg .kv, .pg .kv2 { font-family: var(--rpt-serif) !important; }
-    .pg .chart-card .img-chart { width:auto; max-width:100%; height:auto; max-height:230px; display:block; margin:0 auto; }
+    .pg .chart-card .img-chart { width:auto; max-width:100%; height:auto; max-height:280px; display:block; margin:0 auto; }
+    /* Una tarjeta por empresa+año — mismo criterio que el panel en
+       pantalla y que Autoridades: la empresa y el año van en el
+       encabezado de la tarjeta, no como columnas vacías en cada fila. */
+    .expCard{border:.5px solid #ddd;border-radius:6px;margin-bottom:10px;overflow:hidden;page-break-inside:avoid}
+    .expCard-h{display:flex;align-items:baseline;gap:8px;padding:5px 8px;background:#f0f4fb;border-bottom:.5px solid #d7e3f5}
+    .expCard-h .expCard-emp{font-weight:700;color:#185fa5;font-size:9.5pt}
+    .expCard-h .expCard-anio{color:#777;font-size:8pt}
+    .expCard-h .expCard-total{margin-left:auto;font-weight:700;color:#185fa5;font-size:9pt}
+    .expCard table{margin-bottom:0}
   </style>`;
 
   // Mismo orden que el panel en pantalla: KPIs, tabla "Exportaciones"
@@ -31789,52 +31810,58 @@ function buildExportaciones() {
   }
 
   if (filas.length === 0) {
-    tbl.innerHTML = `<thead><tr><th>Empresa</th><th>Año</th><th>Producto</th><th class="r">Cantidad</th><th>Unidad</th><th>País destino</th><th class="r">Total USD</th><th></th></tr></thead>
-      <tbody><tr><td colspan="8" style="padding:14px;color:var(--dim);text-align:center">Sin exportaciones cargadas${selEmp?' para '+selEmp:''}${selAnio?' en '+selAnio:''}.</td></tr></tbody>`;
+    tbl.innerHTML = `<div style="padding:14px;color:var(--dim);text-align:center">Sin exportaciones cargadas${selEmp?' para '+selEmp:''}${selAnio?' en '+selAnio:''}.</div>`;
     return;
   }
 
-  // Agrupar por empresa+año con un encabezado de grupo y subtotal — mismo
-  // criterio visual ya usado en Autoridades para "todas las empresas".
+  // Una tarjeta por empresa+año (empresa+año como título, no como columnas
+  // vacías en cada fila) — mismo criterio que las tarjetas de Autoridades.
+  // Pedido explícito: menos huecos y cada fila de producto en 1 línea.
+  const grupos = [];
   let grupoActual = null;
-  const bodyHtml = filas.map(f => {
-    let grupoHtml = '';
-    const claveGrupo = f.emp + '|' + f.anio;
-    if (claveGrupo !== grupoActual) {
-      grupoActual = claveGrupo;
-      const bloque = DATA.exportaciones[f.emp][f.anio];
-      grupoHtml = `<tr class="autoridad-grupo-empresa">
-        <td colspan="6" style="padding:4px 8px;font-weight:700;background:var(--s2);border-top:1px solid var(--bd2)">${f.emp} — ${f.anio}</td>
-        <td style="padding:4px 8px;font-weight:700;background:var(--s2);border-top:1px solid var(--bd2)">${_fmtExportUsdCell(bloque.totalUsd||0)}</td>
-        <td style="background:var(--s2);border-top:1px solid var(--bd2)"></td>
-      </tr>`;
+  filas.forEach(f => {
+    const clave = f.emp + '|' + f.anio;
+    if (!grupoActual || grupoActual.clave !== clave) {
+      grupoActual = { clave, emp: f.emp, anio: f.anio, items: [] };
+      grupos.push(grupoActual);
     }
-    return grupoHtml + `<tr>
-      <td></td>
-      <td></td>
-      <td>${f.producto || ''}</td>
+    grupoActual.items.push(f);
+  });
+
+  const cardsHtml = grupos.map(g => {
+    const bloque = DATA.exportaciones[g.emp][g.anio];
+    const filasHtml = g.items.map(f => `<tr>
+      <td style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:0" title="${(f.producto||'').replace(/"/g,'&quot;')}">${f.producto || ''}</td>
       <td class="r">${(parseFloat(f.cantidad)||0).toLocaleString('es-AR')}</td>
       <td>${f.unidad || ''}</td>
       <td>${f.paisDestino || ''}</td>
       <td>${_fmtExportUsdCell(parseFloat(f.totalUsd)||0)}</td>
       <td style="white-space:nowrap">
-        <button onclick="toggleExportacionForm('${f.emp.replace(/'/g,"\\'")}','${f.anio}',${f.fi})" title="Editar"
+        <button onclick="toggleExportacionForm('${g.emp.replace(/'/g,"\\'")}','${g.anio}',${f.fi})" title="Editar"
           style="padding:1px 5px;background:none;border:1px solid var(--bd2);color:var(--dim);
           font-size:9px;border-radius:3px;cursor:pointer;margin-right:3px">✎</button>
-        <button onclick="eliminarExportacionFila('${f.emp.replace(/'/g,"\\'")}','${f.anio}',${f.fi})" title="Eliminar fila"
+        <button onclick="eliminarExportacionFila('${g.emp.replace(/'/g,"\\'")}','${g.anio}',${f.fi})" title="Eliminar fila"
           style="padding:1px 5px;background:none;border:1px solid var(--bd2);color:var(--neg);
           font-size:9px;border-radius:3px;cursor:pointer">✕</button>
       </td>
-    </tr>`;
+    </tr>`).join('');
+    return `<div class="expCard">
+      <div class="expCard-h">
+        <span class="expCard-emp">${g.emp}</span>
+        <span class="expCard-anio">${g.anio}</span>
+        <span class="expCard-total">${_fmtExportUsdCell(bloque.totalUsd||0)}</span>
+      </div>
+      <table class="tbl">
+        <thead><tr><th>Producto</th><th class="r">Cantidad</th><th>Unidad</th><th>País destino</th><th>Total USD</th><th></th></tr></thead>
+        <tbody>${filasHtml}</tbody>
+      </table>
+    </div>`;
   }).join('');
 
-  tbl.innerHTML = `<thead><tr><th>Empresa</th><th>Año</th><th>Producto</th><th class="r">Cantidad</th><th>Unidad</th><th>País destino</th><th class="r">Total USD</th><th></th></tr></thead>
-    <tbody>${bodyHtml}</tbody>
-    <tfoot><tr>
-      <td colspan="6" style="padding:7px 8px;font-weight:700;text-align:right;border-top:2px solid var(--bd2)">TOTAL GENERAL${selEmp||selAnio?' (filtrado)':''}</td>
-      <td style="padding:7px 8px;font-weight:700;border-top:2px solid var(--bd2);color:var(--acc)">${_fmtExportUsdCell(totalUsd)}</td>
-      <td style="border-top:2px solid var(--bd2)"></td>
-    </tr></tfoot>`;
+  tbl.innerHTML = cardsHtml + `<div style="display:flex;justify-content:flex-end;gap:14px;padding:8px 12px;font-weight:700">
+    <span>TOTAL GENERAL${selEmp||selAnio?' (filtrado)':''}</span>
+    <span style="color:var(--acc)">${_fmtExportUsdCell(totalUsd)}</span>
+  </div>`;
 }
 
 // Abre el formulario de alta (sin argumentos) o edición (empresa/año/
