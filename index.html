@@ -1357,6 +1357,12 @@ body.layout-compacto .kpi-value { font-size: 20px; }
 #tbl-autoridades td { padding:4px 8px; font-size:9.5px; }
 #tbl-autoridades th:last-child, #tbl-autoridades td:last-child { width:1%; white-space:nowrap; }
 #tbl-autoridades thead { position:sticky; top:0; background:var(--s1); z-index:1; }
+/* Pedido explícito: la tabla de Exportaciones ocupaba mucho espacio
+   vertical con el padding genérico de .tbl (pensado para tablas con pocas
+   filas) — con muchos productos por empresa se volvía larga enseguida.
+   Mismo criterio de compactación ya usado en #tbl-autoridades. */
+#tbl-exportaciones th { padding:5px 8px; font-size:8px; }
+#tbl-exportaciones td { padding:3px 8px; font-size:9px; }
 .tbl tr:last-child td { border-bottom:none; }
 .tbl tr:hover td { background:var(--s2); }
 .tbl .r { text-align:right; font-variant-numeric:tabular-nums; }
@@ -8922,10 +8928,23 @@ function _rptExportaciones() {
   // Pedido explícito: que el reporte respete taxativamente ese formato,
   // así que estos overrides son SOLO de este reporte (no tocan _rptCSS
   // ni al resto de los reportes, que sí usan monoespaciada a propósito).
+  // Los canvas de torta/dona en pantalla tienen max-height:230px pero
+  // ancho libre (llenan su tarjeta, bien angosta o bien ancha según el
+  // panel) — la imagen capturada hereda esa proporción ancha y baja. Con
+  // el width:100% genérico de .img-chart (pensado para gráficos de barras,
+  // que sí ocupan bien todo el ancho), acá el círculo queda chico y
+  // rodeado de blanco en la tarjeta grande de "Total general", y
+  // directamente diminuto en las tarjetas angostas del grid por empresa
+  // (una imagen ancha-y-baja, achicada a un cuarto del ancho, da una
+  // franja aún más baja). Se fuerza la MISMA altura fija que ya usan los
+  // canvas en pantalla, centrada, para que el círculo se vea con un
+  // tamaño consistente sea cual sea el ancho de la tarjeta — pedido
+  // explícito.
   const cssExp = `<style>
     .gridExpPies{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-bottom:12px}
     .pg .chart-title, .pg .st, .pg th, .pg td, .pg .kl { font-family: var(--rpt-sans) !important; }
     .pg .chart-unit, .pg .kv, .pg .kv2 { font-family: var(--rpt-serif) !important; }
+    .pg .chart-card .img-chart { width:auto; max-width:100%; height:auto; max-height:230px; display:block; margin:0 auto; }
   </style>`;
 
   // Mismo orden que el panel en pantalla: KPIs, tabla "Exportaciones"
@@ -31778,8 +31797,8 @@ function buildExportaciones() {
       grupoActual = claveGrupo;
       const bloque = DATA.exportaciones[f.emp][f.anio];
       grupoHtml = `<tr class="autoridad-grupo-empresa">
-        <td colspan="6" style="padding:6px 8px;font-weight:700;background:var(--s2);border-top:1px solid var(--bd2)">${f.emp} — ${f.anio}</td>
-        <td style="padding:6px 8px;font-weight:700;background:var(--s2);border-top:1px solid var(--bd2)">${_fmtExportUsdCell(bloque.totalUsd||0)}</td>
+        <td colspan="6" style="padding:4px 8px;font-weight:700;background:var(--s2);border-top:1px solid var(--bd2)">${f.emp} — ${f.anio}</td>
+        <td style="padding:4px 8px;font-weight:700;background:var(--s2);border-top:1px solid var(--bd2)">${_fmtExportUsdCell(bloque.totalUsd||0)}</td>
         <td style="background:var(--s2);border-top:1px solid var(--bd2)"></td>
       </tr>`;
     }
@@ -31793,10 +31812,10 @@ function buildExportaciones() {
       <td>${_fmtExportUsdCell(parseFloat(f.totalUsd)||0)}</td>
       <td style="white-space:nowrap">
         <button onclick="toggleExportacionForm('${f.emp.replace(/'/g,"\\'")}','${f.anio}',${f.fi})" title="Editar"
-          style="padding:2px 6px;background:none;border:1px solid var(--bd2);color:var(--dim);
+          style="padding:1px 5px;background:none;border:1px solid var(--bd2);color:var(--dim);
           font-size:9px;border-radius:3px;cursor:pointer;margin-right:3px">✎</button>
         <button onclick="eliminarExportacionFila('${f.emp.replace(/'/g,"\\'")}','${f.anio}',${f.fi})" title="Eliminar fila"
-          style="padding:2px 6px;background:none;border:1px solid var(--bd2);color:var(--neg);
+          style="padding:1px 5px;background:none;border:1px solid var(--bd2);color:var(--neg);
           font-size:9px;border-radius:3px;cursor:pointer">✕</button>
       </td>
     </tr>`;
