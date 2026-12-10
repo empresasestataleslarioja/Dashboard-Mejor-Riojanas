@@ -8915,13 +8915,15 @@ function _rptExportaciones() {
 
   const cssExp = `<style>.gridExpPies{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-bottom:12px}</style>`;
 
+  // Mismo orden que el panel en pantalla: KPIs, tabla "Exportaciones"
+  // (Detalle), gráfico "Total general" y por último el grid por empresa.
   return '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Exportaciones</title>'+_rptCSS()+cssExp+'</head><body><div class="pg">'
     + _rptHeader('Exportaciones', subt)
     + kpis
-    + chartTotal
-    + gridChartsEmp
     + '<div class="st">Detalle</div>'
     + tablaHtml
+    + chartTotal
+    + gridChartsEmp
     + _rptFooter()
     + '</div></body></html>';
 }
