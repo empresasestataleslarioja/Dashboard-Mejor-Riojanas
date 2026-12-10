@@ -8905,10 +8905,10 @@ function _rptExportaciones() {
       return grupoHtml + `<tr>
         <td></td>
         <td></td>
-        <td>${f.producto || ''}</td>
+        <td style="text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${(f.producto||'').replace(/"/g,'&quot;')}">${f.producto || ''}</td>
         <td style="text-align:right">${(parseFloat(f.cantidad)||0).toLocaleString('es-AR')}</td>
-        <td>${f.unidad || ''}</td>
-        <td>${f.paisDestino || ''}</td>
+        <td style="text-align:left">${f.unidad || ''}</td>
+        <td style="text-align:left">${f.paisDestino || ''}</td>
         <td style="text-align:right">${_fmtExportUsd(parseFloat(f.totalUsd)||0)}</td>
       </tr>`;
     }).join('');
@@ -8920,7 +8920,7 @@ function _rptExportaciones() {
     // explícito: que las filas se vean compactas también con datos reales.
     tablaHtml = `<div class="tw"><table>
       <colgroup><col style="width:15%"><col style="width:6%"><col style="width:33%"><col style="width:9%"><col style="width:9%"><col style="width:14%"><col style="width:14%"></colgroup>
-      <thead><tr><th>Empresa</th><th>Año</th><th>Producto</th><th>Cantidad</th><th>Unidad</th><th>País destino</th><th>Total USD</th></tr></thead>
+      <thead><tr><th>Empresa</th><th style="text-align:left">Año</th><th style="text-align:left">Producto</th><th>Cantidad</th><th style="text-align:left">Unidad</th><th style="text-align:left">País destino</th><th>Total USD</th></tr></thead>
       <tbody>${bodyRows}</tbody>
       <tfoot><tr><td colspan="6" style="padding:7px 8px;font-weight:700;text-align:right;border-top:2px solid #ddd">TOTAL GENERAL${selEmp||selAnio?' (filtrado)':''}</td>
         <td style="padding:7px 8px;font-weight:700;text-align:right;border-top:2px solid #ddd;color:#185fa5">${_fmtExportUsd(totalUsd)}</td></tr></tfoot>
