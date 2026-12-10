@@ -8912,7 +8912,14 @@ function _rptExportaciones() {
         <td style="text-align:right">${_fmtExportUsd(parseFloat(f.totalUsd)||0)}</td>
       </tr>`;
     }).join('');
+    // Anchos explícitos — _rptCSS pone table-layout:fixed (reparte el ancho
+    // igual entre columnas si no se le da una pista), y con nombres de
+    // producto reales (largos: "Pulpa de Tomate Concentrada x 1020G -
+    // Marca PURITAS") esa columna quedaba angosta y el texto se partía en
+    // 2-3 líneas, anulando visualmente la compactación de filas — pedido
+    // explícito: que las filas se vean compactas también con datos reales.
     tablaHtml = `<div class="tw"><table>
+      <colgroup><col style="width:15%"><col style="width:6%"><col style="width:33%"><col style="width:9%"><col style="width:9%"><col style="width:14%"><col style="width:14%"></colgroup>
       <thead><tr><th>Empresa</th><th>Año</th><th>Producto</th><th>Cantidad</th><th>Unidad</th><th>País destino</th><th>Total USD</th></tr></thead>
       <tbody>${bodyRows}</tbody>
       <tfoot><tr><td colspan="6" style="padding:7px 8px;font-weight:700;text-align:right;border-top:2px solid #ddd">TOTAL GENERAL${selEmp||selAnio?' (filtrado)':''}</td>
