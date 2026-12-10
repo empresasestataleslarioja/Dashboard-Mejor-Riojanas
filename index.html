@@ -7620,15 +7620,16 @@ function _membrete(opts) {
 // etc.) las reutilicen en vez de volver a escribir una fuente fija.
 function _rptFonts() {
   const cs = getComputedStyle(document.documentElement);
-  const sans = (cs.getPropertyValue('--ui')   || '').trim() || "'Source Sans 3', Arial, sans-serif";
-  const mono = (cs.getPropertyValue('--mono') || '').trim() || "'IBM Plex Mono', 'Courier New', monospace";
-  return { sans, mono };
+  const sans  = (cs.getPropertyValue('--ui')    || '').trim() || "'Source Sans 3', Arial, sans-serif";
+  const mono  = (cs.getPropertyValue('--mono')  || '').trim() || "'IBM Plex Mono', 'Courier New', monospace";
+  const serif = (cs.getPropertyValue('--serif') || '').trim() || sans;
+  return { sans, mono, serif };
 }
 
 function _rptCSS() {
-  const { sans: _rptSans, mono: _rptMono } = _rptFonts();
+  const { sans: _rptSans, mono: _rptMono, serif: _rptSerif } = _rptFonts();
   return `<style>
-  :root{--rpt-sans:${_rptSans};--rpt-mono:${_rptMono}}
+  :root{--rpt-sans:${_rptSans};--rpt-mono:${_rptMono};--rpt-serif:${_rptSerif}}
   *{box-sizing:border-box;margin:0;padding:0}
   body{font-family:var(--rpt-sans);font-size:10.5pt;color:#111;background:#fff}
   .pg{padding:14px 18px 20px}
@@ -8913,7 +8914,19 @@ function _rptExportaciones() {
     </table></div>`;
   }
 
-  const cssExp = `<style>.gridExpPies{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-bottom:12px}</style>`;
+  // El panel de Exportaciones en pantalla NO sigue la convención
+  // "monoespaciada para datos" que usa el resto de los reportes de esta
+  // familia (_rptCSS): ahí los títulos de tarjeta, las etiquetas de KPI y
+  // la tabla son sans (--ui) y los valores grandes de KPI son serif
+  // (--serif) — comprobado con getComputedStyle sobre el panel real.
+  // Pedido explícito: que el reporte respete taxativamente ese formato,
+  // así que estos overrides son SOLO de este reporte (no tocan _rptCSS
+  // ni al resto de los reportes, que sí usan monoespaciada a propósito).
+  const cssExp = `<style>
+    .gridExpPies{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-bottom:12px}
+    .pg .chart-title, .pg .st, .pg th, .pg td, .pg .kl { font-family: var(--rpt-sans) !important; }
+    .pg .chart-unit, .pg .kv, .pg .kv2 { font-family: var(--rpt-serif) !important; }
+  </style>`;
 
   // Mismo orden que el panel en pantalla: KPIs, tabla "Exportaciones"
   // (Detalle), gráfico "Total general" y por último el grid por empresa.
