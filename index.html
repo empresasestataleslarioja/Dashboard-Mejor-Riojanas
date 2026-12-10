@@ -24077,6 +24077,16 @@ function _msgAnomaliaAutoridad(an) {
 // no depender de tildes (SÍNDICO/SINDICO).
 const CARGOS_SUPLENTES_RPT = ['DIRECTOR SUPLENTE', 'SINDICO SUPLENTE'];
 
+// Empresas cuyas autoridades las designa directamente el Poder Ejecutivo
+// (no por los mecanismos habituales del resto del portafolio) — pedido
+// explícito: aclararlo con un asterisco al pie de su tarjeta en el reporte
+// de Autoridades. Usa _mismoNombreEmpresa (tolerante a sufijos legales
+// como "SE"/"SA") para no depender de la grafía exacta cargada.
+const EMPRESAS_AUTORIDADES_DESIGNADAS_PE = ['EMSE', 'FARMAPOS', 'FEDERAL'];
+function _autoridadesDesignadasPorPE(empresa) {
+  return EMPRESAS_AUTORIDADES_DESIGNADAS_PE.some(n => _mismoNombreEmpresa(n, empresa));
+}
+
 // Arma el HTML del reporte imprimible de Autoridades. selEmp/verHistorial
 // vienen del panel (son filtros que también afectan la tabla en pantalla);
 // ocultarSuplentes/ocultarFecha/mostrarDNI son opciones EXCLUSIVAS del
@@ -24157,9 +24167,14 @@ function _construirReporteAutoridades(selEmp, verHistorial, ocultarSuplentes, oc
     });
     const cards = grupos.map(g => {
       const badge = empresasInactivas[g.empresa] ? ' <span style="font-size:7pt;background:#fdecea;color:#c0392b;padding:1px 6px;border-radius:2px;font-weight:700">INACTIVA</span>' : '';
+      const designadaPE = _autoridadesDesignadasPorPE(g.empresa);
+      const footNota = designadaPE
+        ? '<div style="padding:3px 8px 5px;border-top:.5px solid #f0f0f0;font-size:6.2pt;color:#888;font-style:italic">* Autoridades designadas por el Poder Ejecutivo.</div>'
+        : '';
       return `<div class="cardAut">
-        <div class="cardAut-h"><span>${g.empresa}${badge}</span>${headerLabels}</div>
+        <div class="cardAut-h"><span>${g.empresa}${designadaPE?' *':''}${badge}</span>${headerLabels}</div>
         <div class="cardAut-b">${g.items.map(itemRpt).join('')}</div>
+        ${footNota}
       </div>`;
     }).join('');
     cardsHtml = `<div class="gridAut">${cards}</div>`;
