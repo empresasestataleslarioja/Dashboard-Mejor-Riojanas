@@ -8913,8 +8913,13 @@ function _rptExportaciones() {
     });
     const cards = grupos.map(g => {
       const bloque = DATA.exportaciones[g.emp][g.anio];
+      // Pedido explícito: no ocultar/truncar el nombre del producto (antes
+      // "…" lo cortaba) — en vez de eso, Producto se lleva la mayor parte
+      // del ancho de la tarjeta y la tipografía de esta tabla baja un
+      // poco (8pt), para que el producto más largo cargado hasta ahora
+      // entre completo en una sola línea.
       const filasHtml = g.items.map(f => `<tr>
-        <td style="text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${(f.producto||'').replace(/"/g,'&quot;')}">${f.producto || ''}</td>
+        <td style="text-align:left;white-space:nowrap;padding-right:22px">${f.producto || ''}</td>
         <td style="text-align:right">${(parseFloat(f.cantidad)||0).toLocaleString('es-AR')}</td>
         <td style="text-align:left">${f.unidad || ''}</td>
         <td style="text-align:left">${f.paisDestino || ''}</td>
@@ -8926,8 +8931,8 @@ function _rptExportaciones() {
           <span class="expCard-anio">${g.anio}</span>
           <span class="expCard-total">${_fmtExportUsd(bloque.totalUsd||0)}</span>
         </div>
-        <table>
-          <colgroup><col style="width:42%"><col style="width:11%"><col style="width:11%"><col style="width:17%"><col style="width:19%"></colgroup>
+        <table style="font-size:7.6pt">
+          <colgroup><col style="width:54%"><col style="width:9%"><col style="width:8%"><col style="width:13%"><col style="width:16%"></colgroup>
           <thead><tr><th style="text-align:left">Producto</th><th>Cantidad</th><th style="text-align:left">Unidad</th><th style="text-align:left">País destino</th><th>Total USD</th></tr></thead>
           <tbody>${filasHtml}</tbody>
         </table>
@@ -8960,10 +8965,10 @@ function _rptExportaciones() {
   // tamaño consistente sea cual sea el ancho de la tarjeta — pedido
   // explícito.
   const cssExp = `<style>
-    .gridExpPies{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;margin-bottom:12px}
+    .gridExpPies{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:10px;margin-bottom:12px}
     .pg .chart-title, .pg .st, .pg th, .pg td, .pg .kl { font-family: var(--rpt-sans) !important; }
     .pg .chart-unit, .pg .kv, .pg .kv2 { font-family: var(--rpt-serif) !important; }
-    .pg .chart-card .img-chart { width:auto; max-width:100%; height:auto; max-height:280px; display:block; margin:0 auto; }
+    .pg .chart-card .img-chart { width:auto; max-width:100%; height:auto; max-height:320px; display:block; margin:0 auto; }
     /* Una tarjeta por empresa+año — mismo criterio que el panel en
        pantalla y que Autoridades: la empresa y el año van en el
        encabezado de la tarjeta, no como columnas vacías en cada fila. */
@@ -31831,7 +31836,7 @@ function buildExportaciones() {
   const cardsHtml = grupos.map(g => {
     const bloque = DATA.exportaciones[g.emp][g.anio];
     const filasHtml = g.items.map(f => `<tr>
-      <td style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:0" title="${(f.producto||'').replace(/"/g,'&quot;')}">${f.producto || ''}</td>
+      <td style="white-space:nowrap">${f.producto || ''}</td>
       <td class="r">${(parseFloat(f.cantidad)||0).toLocaleString('es-AR')}</td>
       <td>${f.unidad || ''}</td>
       <td>${f.paisDestino || ''}</td>
