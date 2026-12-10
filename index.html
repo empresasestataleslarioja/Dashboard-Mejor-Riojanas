@@ -7607,10 +7607,30 @@ function _membrete(opts) {
   </div>`;
 }
 
+// Tipografía de los reportes imprimibles — toma la del TEMA activo en
+// pantalla (--ui para texto general/prosa, --mono para valores numéricos y
+// códigos cortos), en vez de un valor fijo. Antes "Source Sans 3"/"IBM
+// Plex Mono" estaban escritos a mano acá: coincidían por casualidad con
+// los temas que ya usaban esas mismas fuentes (ej. "gobierno"), pero en
+// cualquier otro tema (ej. "mineral", que usa Inter) la vista previa del
+// reporte mostraba una tipografía distinta a la del panel activo que la
+// generó — pedido explícito: que coincidan siempre, cualquiera sea el
+// tema elegido. Se exponen como variables CSS (--rpt-sans/--rpt-mono)
+// para que el resto de los reportes (Autoridades, Ficha Institucional,
+// etc.) las reutilicen en vez de volver a escribir una fuente fija.
+function _rptFonts() {
+  const cs = getComputedStyle(document.documentElement);
+  const sans = (cs.getPropertyValue('--ui')   || '').trim() || "'Source Sans 3', Arial, sans-serif";
+  const mono = (cs.getPropertyValue('--mono') || '').trim() || "'IBM Plex Mono', 'Courier New', monospace";
+  return { sans, mono };
+}
+
 function _rptCSS() {
+  const { sans: _rptSans, mono: _rptMono } = _rptFonts();
   return `<style>
+  :root{--rpt-sans:${_rptSans};--rpt-mono:${_rptMono}}
   *{box-sizing:border-box;margin:0;padding:0}
-  body{font-family:'Source Sans 3',Arial,sans-serif;font-size:10.5pt;color:#111;background:#fff}
+  body{font-family:var(--rpt-sans);font-size:10.5pt;color:#111;background:#fff}
   .pg{padding:14px 18px 20px}
   .hdr{display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid #185fa5;padding-bottom:8px;margin-bottom:12px;gap:12px}
   .ht{font-size:14pt;font-weight:700;color:#185fa5;text-align:right}
@@ -7619,39 +7639,39 @@ function _rptCSS() {
   .kg3{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:12px}
   .kp{padding:12px 14px;border:.5px solid #ccc;border-radius:6px;background:#f7f9fc;page-break-inside:avoid}
   .ka{height:3px;margin-bottom:6px}
-  .kl{font-size:7.5pt;color:#555;font-family:IBM Plex Mono,Courier New,monospace;text-transform:uppercase;letter-spacing:.04em}
+  .kl{font-size:7.5pt;color:#555;font-family:var(--rpt-mono);text-transform:uppercase;letter-spacing:.04em}
   .kv{font-size:22pt;font-weight:700;color:#111;line-height:1;margin:4px 0;font-variant-numeric:tabular-nums;white-space:nowrap}
   .kv2{font-size:16pt;font-weight:700;color:#111;line-height:1.2;margin:3px 0;font-variant-numeric:tabular-nums;white-space:nowrap}
   .ks{font-size:8.5pt;color:#555}
   .up{color:#0f6e56}.dn{color:#c0392b}
   table td,table th{font-variant-numeric:tabular-nums}
-  .st{font-size:7.5pt;font-weight:600;color:#185fa5;text-transform:uppercase;letter-spacing:.07em;margin-bottom:8px;font-family:IBM Plex Mono,Courier New,monospace}
+  .st{font-size:7.5pt;font-weight:600;color:#185fa5;text-transform:uppercase;letter-spacing:.07em;margin-bottom:8px;font-family:var(--rpt-mono)}
   .r2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
   .r3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px}
   .cc{border:.5px solid #ddd;border-radius:6px;padding:10px 12px;background:#fff;page-break-inside:avoid}
   .rr{display:flex;justify-content:space-between;align-items:baseline;padding:4px 0;border-bottom:.5px solid #eee}
   .rr:last-child{border-bottom:none}
   .rl{font-size:9pt;color:#444}
-  .rv{font-size:10pt;font-weight:600;font-family:IBM Plex Mono,Courier New,monospace;color:#111;white-space:nowrap}
-  .pill{font-size:6.5pt;padding:2px 5px;border-radius:3px;font-family:IBM Plex Mono,Courier New,monospace;margin-left:4px}
+  .rv{font-size:10pt;font-weight:600;font-family:var(--rpt-mono);color:#111;white-space:nowrap}
+  .pill{font-size:6.5pt;padding:2px 5px;border-radius:3px;font-family:var(--rpt-mono);margin-left:4px}
   .pu{background:#d4edda;color:#155724}.pd{background:#f8d7da;color:#721c24}.pn{background:#e9ecef;color:#555}
   .tw{border:.5px solid #ddd;border-radius:6px;overflow:hidden;margin-bottom:12px}
   table{width:100%;border-collapse:collapse;table-layout:fixed}
   thead tr{background:#f0f0f0}
-  th{padding:5px 9px;font-size:7pt;font-weight:600;color:#555;font-family:IBM Plex Mono,Courier New,monospace;text-transform:uppercase;border-bottom:.5px solid #ccc;text-align:right;white-space:nowrap}
+  th{padding:5px 9px;font-size:7pt;font-weight:600;color:#555;font-family:var(--rpt-mono);text-transform:uppercase;border-bottom:.5px solid #ccc;text-align:right;white-space:nowrap}
   th:first-child{text-align:left}
-  td{padding:5px 9px;border-bottom:.5px solid #eee;font-size:9pt;font-family:IBM Plex Mono,Courier New,monospace;text-align:right;color:#111}
-  td:first-child{text-align:left;font-family:'Source Sans 3',Arial,sans-serif;color:#333;font-size:9pt}
-  .sr td{background:#f5f5f5;font-weight:600;font-family:'Source Sans 3',Arial,sans-serif!important;color:#111!important}
+  td{padding:5px 9px;border-bottom:.5px solid #eee;font-size:9pt;font-family:var(--rpt-mono);text-align:right;color:#111}
+  td:first-child{text-align:left;font-family:var(--rpt-sans);color:#333;font-size:9pt}
+  .sr td{background:#f5f5f5;font-weight:600;font-family:var(--rpt-sans)!important;color:#111!important}
   .trt td{font-weight:600;border-top:1px solid #bbb}
   .trf td{font-weight:600;border-top:1.5px solid #888;background:#f0f0f0;color:#111!important}
   tr:last-child td{border-bottom:none}
   .ft{border-top:.5px solid #ccc;padding-top:5px;margin-top:8px;display:flex;justify-content:space-between}
-  .fx{font-size:7.5pt;color:#777;font-family:IBM Plex Mono,Courier New,monospace}
+  .fx{font-size:7.5pt;color:#777;font-family:var(--rpt-mono)}
   .img-chart{width:100%;display:block;border-radius:4px}
   .chart-card{border:.5px solid #ddd;border-radius:6px;padding:10px 12px;background:#fff;margin-bottom:12px;page-break-inside:avoid}
-  .chart-title{font-size:7pt;font-weight:600;color:#185fa5;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;font-family:IBM Plex Mono,Courier New,monospace}
-  .chart-unit{font-size:7pt;color:#999;font-family:IBM Plex Mono,Courier New,monospace;float:right}
+  .chart-title{font-size:7pt;font-weight:600;color:#185fa5;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;font-family:var(--rpt-mono)}
+  .chart-unit{font-size:7pt;color:#999;font-family:var(--rpt-mono);float:right}
   .r2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
   @page{margin:.7cm .7cm 1.2cm .7cm;size:A4 portrait}
   @media print{
@@ -8499,7 +8519,7 @@ function _rptEmpresasRubros() {
     .rpt-ficha-emp td:nth-child(4),
     .rpt-ficha-emp td:nth-child(6),
     .rpt-ficha-emp td:nth-child(7) {
-      font-family: 'Source Sans 3', Arial, sans-serif !important;
+      font-family: var(--rpt-sans) !important;
     }
     /* Pedido explícito: CUIT, tipo societario y fecha de Constitución
        tienen que estar SIEMPRE en una sola línea, pase lo que pase.
@@ -10491,11 +10511,11 @@ function _rptTransferencias(autoPrint) {
   var css = _rptCSS() + '<style>'
     + '.img-chart{width:100%;display:block;border-radius:4px}'
     + '.chart-card{border:.5px solid #ddd;border-radius:6px;padding:10px 12px;background:#fff;margin-bottom:12px;page-break-inside:avoid}'
-    + '.chart-title{font-size:7pt;font-weight:600;color:#555;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;font-family:IBM Plex Mono,Courier New,monospace}'
-    + '.chart-unit{font-size:7pt;color:#999;font-family:IBM Plex Mono,Courier New,monospace;float:right}'
+    + '.chart-title{font-size:7pt;font-weight:600;color:#555;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;font-family:var(--rpt-mono)}'
+    + '.chart-unit{font-size:7pt;color:#999;font-family:var(--rpt-mono);float:right}'
     + '.kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-bottom:12px}'
     + '.kp{padding:10px 12px;border:.5px solid #ccc;border-radius:6px;background:#f7f7f7}'
-    + '.kl{font-size:7pt;color:#666;font-family:IBM Plex Mono,Courier New,monospace;text-transform:uppercase;letter-spacing:.04em}'
+    + '.kl{font-size:7pt;color:#666;font-family:var(--rpt-mono);text-transform:uppercase;letter-spacing:.04em}'
     + '.kv{font-size:16pt;font-weight:600;color:#111;line-height:1;margin:3px 0}'
     + '.ks{font-size:7pt;color:#666}'
     + '.r2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}'
@@ -10653,7 +10673,7 @@ function _rptTransferencias(autoPrint) {
         h.push('<div style="padding:5px 8px'+(i<grupo1.length-1?';border-bottom:.5px solid #eee':'')+'">'
           + '<div style="display:flex;justify-content:space-between;gap:8px">'
           + '<span style="font-size:9pt;color:#222">'+e+(d.heredadoDe?' <span style="color:#888;font-size:7.5pt">(subsidiaria)</span>':'')+'</span>'
-          + (ocultarMontos ? '' : '<span style="font-size:8.5pt;color:#185fa5;font-family:IBM Plex Mono,Courier New,monospace;white-space:nowrap">'+fM2(d.total)+'</span>')
+          + (ocultarMontos ? '' : '<span style="font-size:8.5pt;color:#185fa5;font-family:var(--rpt-mono);white-space:nowrap">'+fM2(d.total)+'</span>')
           + '</div>'
           + (ocultarMontos ? '' : '<div style="font-size:7.5pt;color:#999;margin-top:2px">'+mesesTxt+'</div>')
           + '</div>');
@@ -10671,7 +10691,7 @@ function _rptTransferencias(autoPrint) {
         var otrasTxt = otrasPorEmpresaRpt[e] ? otrasPorEmpresaRpt[e]+' transf. de otra categoría' : 'sin otras transferencias';
         h.push('<div style="padding:5px 8px;display:flex;justify-content:space-between;gap:8px'+(i<grupo2.length-1?';border-bottom:.5px solid #eee':'')+'">'
           + '<span style="font-size:9pt;color:#222">'+e+(hd?' <span style="color:#888;font-size:7.5pt">(subsidiaria de '+hd+')</span>':'')+'</span>'
-          + (ocultarMontos ? '' : '<span style="font-size:7.5pt;color:#999;font-family:IBM Plex Mono,Courier New,monospace;white-space:nowrap">'+otrasTxt+'</span>')
+          + (ocultarMontos ? '' : '<span style="font-size:7.5pt;color:#999;font-family:var(--rpt-mono);white-space:nowrap">'+otrasTxt+'</span>')
           + '</div>');
       });
     } else {
@@ -10680,7 +10700,7 @@ function _rptTransferencias(autoPrint) {
     h.push('</div></div>');
 
     h.push('</div>'); // cierra grid de 2 columnas
-    h.push('<div style="font-size:7.5pt;color:#999;margin-top:8px;font-family:IBM Plex Mono,Courier New,monospace">Grupo 1 ('+grupo1.length+') + Grupo 2 ('+grupo2.length+') = '+(grupo1.length+grupo2.length)+' = '+activasRpt.length+' empresas activas</div>');
+    h.push('<div style="font-size:7.5pt;color:#999;margin-top:8px;font-family:var(--rpt-mono)">Grupo 1 ('+grupo1.length+') + Grupo 2 ('+grupo2.length+') = '+(grupo1.length+grupo2.length)+' = '+activasRpt.length+' empresas activas</div>');
     h.push('</div>');
   })();
 
@@ -10710,7 +10730,7 @@ function _rptTransferencias(autoPrint) {
   if (imgs.promedio || tablaPromedio) {
     h.push('<div class="chart-card" id="sec_promedio"><div class="chart-title">Promedio mensual de transferencias por empresa</div>');
     if (imgs.promedio) h.push('<img class="img-chart" src="'+imgs.promedio+'">');
-    if (notaPromedio)  h.push('<div style="font-size:7.5pt;color:#666;margin:8px 0;font-family:IBM Plex Mono,Courier New,monospace">'+notaPromedio+'</div>');
+    if (notaPromedio)  h.push('<div style="font-size:7.5pt;color:#666;margin:8px 0;font-family:var(--rpt-mono)">'+notaPromedio+'</div>');
     if (tablaPromedio) h.push('<div class="tw"><table>'+tablaPromedio+'</table></div>');
     h.push('</div>');
   }
@@ -24198,7 +24218,7 @@ function _construirReporteAutoridades(selEmp, verHistorial, ocultarSuplentes, oc
   const cssCardsAut = `<style>
     .gridAut{display:grid;grid-template-columns:repeat(auto-fill,minmax(${colMin}px,1fr));gap:8px;margin-bottom:12px;justify-content:start}
     .cardAut{border:.5px solid #ddd;border-radius:6px;background:#fff;page-break-inside:avoid}
-    .cardAut-h{background:#f0f4fb;border-bottom:1px solid #d7e3f5;padding:6px 8px;font-weight:700;font-size:8.5pt;color:#185fa5;font-family:'Source Sans 3',Arial,sans-serif;display:flex;justify-content:space-between;align-items:center;gap:8px}
+    .cardAut-h{background:#f0f4fb;border-bottom:1px solid #d7e3f5;padding:6px 8px;font-weight:700;font-size:8.5pt;color:#185fa5;font-family:var(--rpt-sans);display:flex;justify-content:space-between;align-items:center;gap:8px}
     .cardAut-hlbls{display:flex;gap:8px;flex-shrink:0;align-items:center}
     .cardAut-hlbl{font-size:5pt;color:#6a8bb3;font-weight:700;text-transform:uppercase;letter-spacing:.03em;line-height:1.3;text-align:center}
     .cardAut-b{padding:3px 8px 5px}
@@ -24209,9 +24229,9 @@ function _construirReporteAutoridades(selEmp, verHistorial, ocultarSuplentes, oc
        largo que ni así entre. */
     .cardAut-row{display:flex;justify-content:space-between;align-items:baseline;padding:3px 0;border-bottom:.5px solid #f0f0f0;gap:6px;flex-wrap:nowrap}
     .cardAut-row:last-child{border-bottom:none}
-    .cardAut-n{font-size:7.8pt;color:#111;font-family:'Source Sans 3',Arial,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+    .cardAut-n{font-size:7.8pt;color:#111;font-family:var(--rpt-sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
     .cardAut-fields{display:flex;gap:8px;flex-shrink:0}
-    .cardAut-val{font-size:6.8pt;color:#777;font-family:IBM Plex Mono,Courier New,monospace;font-weight:700;white-space:nowrap;text-align:center}
+    .cardAut-val{font-size:6.8pt;color:#777;font-family:var(--rpt-mono);font-weight:700;white-space:nowrap;text-align:center}
   </style>`;
 
   // En modo "vigentes" (el default), "Registros listados" y "Autoridades
