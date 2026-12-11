@@ -24154,12 +24154,32 @@ function _autoridadesDesignadasPorPE(empresa) {
   return EMPRESAS_AUTORIDADES_DESIGNADAS_PE.some(n => _mismoNombreEmpresa(n, empresa));
 }
 
+// Listado único de personas a partir de un array ya filtrado de
+// autoridades — agrupa por _identidadKeyAutoridad (DNI si está cargado,
+// si no nombre normalizado; mismo criterio que ya usa el cruce de
+// incompatibilidades) para no repetir a quien figura en más de una
+// empresa, y ordena alfabéticamente. Pedido explícito: reporte
+// consolidado de Nombre + DNI, sin duplicar personas ni mostrar la
+// empresa a la que pertenecen.
+function _autoridadesUnicas(filas) {
+  const porPersona = new Map();
+  filas.forEach(a => {
+    const key = _identidadKeyAutoridad(a);
+    if (!key) return;
+    const prev = porPersona.get(key);
+    if (!prev) porPersona.set(key, { nombre: a.nombre, dni: a.dni || '' });
+    else if (!prev.dni && a.dni) prev.dni = a.dni;
+  });
+  return [...porPersona.values()].sort((a,b) => (a.nombre||'').localeCompare(b.nombre||'', 'es'));
+}
+
 // Arma el HTML del reporte imprimible de Autoridades. selEmp/verHistorial
 // vienen del panel (son filtros que también afectan la tabla en pantalla);
-// ocultarSuplentes/ocultarFecha/mostrarDNI son opciones EXCLUSIVAS del
-// reporte imprimible (ver _rptAutoridades) — por eso viven como controles
-// dentro del visor del reporte y no como checkboxes del panel activo.
-function _construirReporteAutoridades(selEmp, verHistorial, ocultarSuplentes, ocultarFecha, mostrarDNI, mostrarHonorarios, ocultarAdvertencias) {
+// ocultarSuplentes/ocultarFecha/mostrarDNI/listadoConsolidado son opciones
+// EXCLUSIVAS del reporte imprimible (ver _rptAutoridades) — por eso viven
+// como controles dentro del visor del reporte y no como checkboxes del
+// panel activo.
+function _construirReporteAutoridades(selEmp, verHistorial, ocultarSuplentes, ocultarFecha, mostrarDNI, mostrarHonorarios, ocultarAdvertencias, listadoConsolidado) {
   const hoy       = new Date().toISOString().slice(0,10);
   const esVigente = a => _autoridadEsVigente(a, hoy);
 
@@ -24181,11 +24201,13 @@ function _construirReporteAutoridades(selEmp, verHistorial, ocultarSuplentes, oc
 
   const nEmpresas = new Set(filas.map(a => a.empresa)).size;
   const nVigentes = filas.filter(esVigente).length;
+  const personasUnicas = listadoConsolidado ? _autoridadesUnicas(filas) : null;
   const subt = (selEmp || 'Todas las empresas') + ' · ' +
     (verHistorial ? 'historial completo' : 'autoridades vigentes') +
     (ocultarSuplentes ? ' · sin suplentes' : '') +
-    (mostrarDNI ? ' · con DNI' : '') +
-    (mostrarHonorarios ? ' · con honorarios' : '');
+    (listadoConsolidado ? ' · listado consolidado (sin duplicar, sin empresa)' : '') +
+    (!listadoConsolidado && mostrarDNI ? ' · con DNI' : '') +
+    (!listadoConsolidado && mostrarHonorarios ? ' · con honorarios' : '');
 
   // ── Tarjetas por empresa (en vez de una sola tabla de 4 columnas que
   // quedaba muy ancha y vacía cuando había pocas autoridades por fila) ──
@@ -24220,7 +24242,11 @@ function _construirReporteAutoridades(selEmp, verHistorial, ocultarSuplentes, oc
     </div>`;
 
   let cardsHtml;
-  if (filas.length === 0) {
+  if (listadoConsolidado) {
+    cardsHtml = personasUnicas.length === 0
+      ? '<div style="text-align:center;color:#888;padding:20px;border:.5px solid #ddd;border-radius:6px">Sin autoridades para mostrar.</div>'
+      : `<div class="lcGrid">${personasUnicas.map(p => `<div class="lc-row"><span class="lc-n">${p.nombre || ''}</span><span class="lc-dni">${p.dni ? _fmtDNI(p.dni) : '—'}</span></div>`).join('')}</div>`;
+  } else if (filas.length === 0) {
     cardsHtml = '<div style="text-align:center;color:#888;padding:20px;border:.5px solid #ddd;border-radius:6px">Sin autoridades para mostrar.</div>';
   } else {
     const grupos = [];
@@ -24254,7 +24280,7 @@ function _construirReporteAutoridades(selEmp, verHistorial, ocultarSuplentes, oc
   // topbar. Ocultable (ocultarAdvertencias) para un reporte más corto/
   // formal que no necesite este aviso operativo.
   let faltantesHtml = '';
-  if (!ocultarAdvertencias) {
+  if (!ocultarAdvertencias && !listadoConsolidado) {
     const _faltantes = _empresasActivasSinComposicionMinima();
     faltantesHtml = _faltantes.length
       ? `<div style="margin:14px 0;padding:10px 14px;border:1px solid #c0392b55;background:#fdecea;border-radius:4px">
@@ -24278,7 +24304,7 @@ function _construirReporteAutoridades(selEmp, verHistorial, ocultarSuplentes, oc
   // verde de "todo cargado" para no sumar ruido visual cada vez que está
   // todo en orden.
   let sinDniHtml = '';
-  if (!ocultarAdvertencias) {
+  if (!ocultarAdvertencias && !listadoConsolidado) {
     const _sinDni = filas.filter(a => !a.dni);
     if (_sinDni.length) {
       sinDniHtml = `<div style="margin:14px 0;padding:10px 14px;border:1px solid #c0392b55;background:#fdecea;border-radius:4px">
@@ -24314,6 +24340,13 @@ function _construirReporteAutoridades(selEmp, verHistorial, ocultarSuplentes, oc
     .cardAut-n{font-size:7.8pt;color:#111;font-family:var(--rpt-sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
     .cardAut-fields{display:flex;gap:8px;flex-shrink:0}
     .cardAut-val{font-size:6.8pt;color:#777;font-family:var(--rpt-mono);font-weight:700;white-space:nowrap;text-align:center}
+    /* Listado consolidado: 2 columnas balanceadas (CSS multi-column) con
+       solo Nombre + DNI por fila — pedido explícito: sin empresa, sin
+       cargo, sin repetir a quien figura en más de una empresa. */
+    .lcGrid{column-count:2;column-gap:28px;margin-bottom:12px}
+    .lc-row{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:3px 0;border-bottom:.5px solid #f0f0f0;break-inside:avoid}
+    .lc-n{font-size:8.3pt;color:#111;font-family:var(--rpt-sans)}
+    .lc-dni{font-size:7.5pt;color:#777;font-family:var(--rpt-mono);font-weight:700;white-space:nowrap}
   </style>`;
 
   // En modo "vigentes" (el default), "Registros listados" y "Autoridades
@@ -24324,7 +24357,12 @@ function _construirReporteAutoridades(selEmp, verHistorial, ocultarSuplentes, oc
   // Un promedio de autoridades por empresa se consideró, pero el usuario
   // lo descartó: la dispersión real entre empresas (algunas con muchas,
   // otras con 2) le quita sentido a ese número.
-  const kpisAut = verHistorial
+  const kpisAut = listadoConsolidado
+    ? `<div class="kg3" style="grid-template-columns:repeat(2,1fr)">
+        ${_rptKpi('Personas listadas', personasUnicas.length, 'alfabético, sin duplicar', '#185fa5')}
+        ${_rptKpi('Con DNI cargado', personasUnicas.filter(p=>p.dni).length, 'de ' + personasUnicas.length, '#0f6e56')}
+      </div>`
+    : verHistorial
     ? `<div class="kg3">
         ${_rptKpi('Registros listados', filas.length, 'incluye historial', '#185fa5')}
         ${_rptKpi('Empresas con autoridades', nEmpresas, selEmp ? selEmp : 'en el listado', '#0f6e56')}
@@ -24355,7 +24393,7 @@ function _rptAutoridades() {
   // propio visor (abajo), no en el panel activo: pedido explícito, para no
   // mezclar filtros de datos (que también afectan la tabla en pantalla) con
   // opciones de presentación del documento impreso. Empiezan sin marcar.
-  let ocultarSuplentes = false, ocultarFecha = false, mostrarDNI = false, mostrarHonorarios = false, ocultarAdvertencias = false;
+  let ocultarSuplentes = false, ocultarFecha = false, mostrarDNI = false, mostrarHonorarios = false, ocultarAdvertencias = false, listadoConsolidado = false;
   let _ultimasFilas = [], _ultimoSubt = '';
 
   let overlay = document.getElementById('_aut_rpt_overlay');
@@ -24387,6 +24425,14 @@ function _rptAutoridades() {
   const chkAdvertencias = _mkChk('Ocultar advertencias', 'No incluir el cartel de empresas activas sin autoridades vigentes cargadas ni el de autoridades sin DNI cargado.');
   const chkDNI          = _mkChk('Mostrar DNI', 'Incluir el DNI de cada autoridad junto al nombre.');
   const chkHonorarios   = _mkChk('Mostrar Honorarios', 'Incluir si percibe honorarios por esa función.');
+  // Pedido explícito: un listado único de personas (Nombre + DNI), en
+  // orden alfabético y sin repetir a quien figura en más de una empresa,
+  // sin aclarar la empresa a la que pertenecen — reemplaza las tarjetas
+  // por empresa mientras esté tildado. DNI/Honorarios dejan de tener
+  // sentido en ese modo (siempre se muestra el DNI, nunca la empresa ni
+  // el cargo), así que se deshabilitan visualmente para no sugerir que
+  // hacen algo.
+  const chkConsolidado  = _mkChk('Listado consolidado (sin empresa, sin duplicar)', 'Reemplaza las tarjetas por empresa por un listado único alfabético de Nombre y DNI: no repite a quien figura en más de una empresa y no muestra a qué empresa pertenece.');
 
   // Activa de una sola vez las 5 opciones de arriba — pedido explícito,
   // para no tener que tildarlas una por una cada vez que se quiere el
@@ -24410,7 +24456,7 @@ function _rptAutoridades() {
   btnExcel.textContent = '⬇ Excel';
   btnExcel.style.cssText = 'padding:6px 16px;background:rgba(71,255,180,.15);color:#1a9e68;border:1px solid rgba(71,255,180,.4);border-radius:4px;font-size:9pt;cursor:pointer;font-family:monospace;font-weight:600';
   btnExcel.title = 'Exportar a Excel con los mismos filtros/opciones que el reporte (empresa, historial, suplentes, DNI, honorarios).';
-  btnExcel.onclick = () => _exportarAutoridadesExcel(_ultimasFilas, _ultimoSubt, { mostrarDNI, mostrarHonorarios });
+  btnExcel.onclick = () => _exportarAutoridadesExcel(_ultimasFilas, _ultimoSubt, { mostrarDNI, mostrarHonorarios, listadoConsolidado });
 
   const btnClose = document.createElement('button');
   btnClose.textContent = '✕ Cerrar';
@@ -24431,13 +24477,26 @@ function _rptAutoridades() {
   // Regenera el reporte dentro del MISMO iframe/overlay (sin cerrarlo) cada
   // vez que se toca una de las opciones — así se puede comparar con/sin
   // suplentes, con/sin DNI, etc. sin perder el resto del estado del visor.
+  // Con el listado consolidado tildado, empresa/cargo/honorarios no se
+  // muestran y las advertencias (que hablan de empresas) no aplican — se
+  // deshabilitan visualmente esos 3 checkboxes para no insinuar que hacen
+  // algo mientras tanto. No tocan su "checked": si se destilda el
+  // consolidado quedan como estaban.
+  const _syncDisabled = () => {
+    [chkDNI, chkHonorarios, chkAdvertencias].forEach(chk => {
+      chk.disabled = listadoConsolidado;
+      chk.closest('label').style.opacity = listadoConsolidado ? .4 : 1;
+    });
+  };
   const _render = () => {
     ocultarSuplentes    = chkSuplentes.checked;
     ocultarFecha        = chkFecha.checked;
     ocultarAdvertencias = chkAdvertencias.checked;
     mostrarDNI          = chkDNI.checked;
     mostrarHonorarios   = chkHonorarios.checked;
-    const { html, subt, filas } = _construirReporteAutoridades(selEmp, verHistorial, ocultarSuplentes, ocultarFecha, mostrarDNI, mostrarHonorarios, ocultarAdvertencias);
+    listadoConsolidado  = chkConsolidado.checked;
+    _syncDisabled();
+    const { html, subt, filas } = _construirReporteAutoridades(selEmp, verHistorial, ocultarSuplentes, ocultarFecha, mostrarDNI, mostrarHonorarios, ocultarAdvertencias, listadoConsolidado);
     _ultimasFilas = filas;
     _ultimoSubt   = subt;
     lbl.textContent = `Reporte — Autoridades · ${subt}`;
@@ -24450,6 +24509,7 @@ function _rptAutoridades() {
   chkAdvertencias.onchange = _render;
   chkDNI.onchange          = _render;
   chkHonorarios.onchange   = _render;
+  chkConsolidado.onchange  = _render;
   btnTodos.onclick = () => {
     chkSuplentes.checked = chkFecha.checked = chkAdvertencias.checked = chkDNI.checked = chkHonorarios.checked = true;
     _render();
@@ -24464,6 +24524,23 @@ function _rptAutoridades() {
 function _exportarAutoridadesExcel(filas, subt, opts) {
   if (!filas || !filas.length) { alert('No hay autoridades para exportar con los filtros actuales.'); return; }
   const doExport = () => {
+    // Listado consolidado: mismo criterio que el reporte (ver
+    // _autoridadesUnicas) — una sola hoja plana con Nombre + DNI,
+    // alfabética, sin repetir a quien figura en más de una empresa y sin
+    // la columna de empresa. Pedido explícito, igual que en el reporte.
+    if (opts.listadoConsolidado) {
+      const personas = _autoridadesUnicas(filas);
+      const aoa = [[`AUTORIDADES — ${subt}`], [], ['Apellido y Nombre', 'DNI']];
+      personas.forEach(p => aoa.push([p.nombre || '', p.dni ? _fmtDNI(p.dni) : '']));
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+      ws['!merges'] = [{ s:{r:0,c:0}, e:{r:0,c:1} }];
+      ws['!cols'] = [{wch:34},{wch:14}];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Autoridades');
+      const fechaStr = nowAR().slice(0,10);
+      XLSX.writeFile(wb, `autoridades_consolidado_${fechaStr}.xlsx`);
+      return;
+    }
     // Formato tipo "tarjeta por empresa", como en la previsualización — la
     // librería Excel bundleada (SheetJS Community, sin la versión Pro) no
     // graba estilos de celda al escribir (negrita/color: probado y
