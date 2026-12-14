@@ -5432,7 +5432,7 @@ self.onmessage = async (e) => {
       </div>
       <div id="fc-aviso-impcd" style="display:none;margin-bottom:10px;padding:8px 12px;
         background:rgba(255,71,102,.1);border:1px solid var(--neg);border-radius:4px;
-        color:var(--neg);font-size:9.5px;font-family:var(--mono);font-weight:600"></div>
+        color:var(--neg);font-size:9.5px;font-family:var(--mono);font-weight:600;white-space:pre-line"></div>
       <div id="fc-rubros-preview" style="overflow-x:auto;margin-bottom:12px;
         border:1px solid var(--bd);border-radius:4px;max-height:220px;overflow-y:auto"></div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -14377,6 +14377,33 @@ function _confirmarImportFlujo(res) {
         `antes de guardar, porque así como está va a duplicar el resultado neto.`;
     }
   }
+  // Validación más precisa (pedido explícito, tras un error real detectado
+  // en un flujo de Kayne — 3er cuatrimestre/2026): el chequeo de arriba
+  // solo atrapa un importe "groseramente" alto (>5% del total de egresos),
+  // pero un valor cargado puede quedar por debajo de ese umbral y aun así
+  // no corresponder a la fórmula real del impuesto: 1,2% de la DIFERENCIA
+  // ingresos − egresos de ese período (no 1,2% del total de egresos, que
+  // es lo que mide el chequeo anterior). Ese fue justamente el caso de
+  // Kayne: el importe no surgía de ese cálculo. Se usa el valor absoluto
+  // de la diferencia (el impuesto es un monto siempre positivo) y una
+  // tolerancia chica (1% del esperado o $50, lo mayor) para no marcar
+  // como error un simple redondeo del Excel.
+  if (_impCDPreview) {
+    const _totalIngDetalle = res.rubros
+      .filter(r2 => r2.tipo === 'ingreso' && !r2.esTotal)
+      .reduce((s, r2) => s + (r2.actual || 0), 0);
+    const _impCDEsperado = Math.abs(_totalIngDetalle - _totalEgrDetalle) * 0.012;
+    const _impCDCargado  = Math.abs(_impCDPreview.actual || 0);
+    const _tolerancia    = Math.max(_impCDEsperado * 0.01, 50);
+    if (Math.abs(_impCDCargado - _impCDEsperado) > _tolerancia) {
+      const _fmtAviso = v => '$ ' + Math.abs(Math.round(v)).toLocaleString('es-AR');
+      const _avisoFormula = `⚠ "${_impCDPreview.label}" importó ${_fmtAviso(_impCDCargado)}, pero 1,2% de ` +
+        `(ingresos − egresos) de este período da ${_fmtAviso(_impCDEsperado)} — revisá el importe cargado ` +
+        `en el Excel antes de guardar.`;
+      _avisoImpCD = _avisoImpCD ? _avisoImpCD + '\n' + _avisoFormula : _avisoFormula;
+    }
+  }
+
   const avisoEl = document.getElementById('fc-aviso-impcd');
   if (avisoEl) {
     avisoEl.textContent = _avisoImpCD;
