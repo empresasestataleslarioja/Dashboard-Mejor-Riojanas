@@ -19118,11 +19118,26 @@ function buildComparacionFlujos() {
   const _varNomRes  = (_resASigned != null && _resBSigned) ? (Math.abs(_resASigned) - Math.abs(_resBSigned)) / Math.abs(_resBSigned) * 100 : null;
   const _varRealRes = (_varNomRes != null && ipc) ? ((1 + _varNomRes / 100) / (1 + ipc / 100) - 1) * 100 : null;
   Object.assign(window._compActiva, { _resASigned, _resBSigned, _varNomRes, _varRealRes });
+  // Pedido explícito: mismo criterio visual en todo "Comparar flujos" —
+  // positivo/verde = mejora, negativo/rojo = empeora. "Resultado (néc.
+  // fondos)" usaba varNom con el signo invertido (-varNom) y "Var. real"
+  // usaba _varRealRes tal cual — ambas convenciones "positivo = empeoró",
+  // opuestas a la de la tabla de detalle de abajo (que ya usa
+  // _varNecesidad, "positivo = mejoró") y contradictorias en la misma
+  // pantalla para el MISMO resultado (caso real: esta tarjeta mostraba
+  // "+14.59%" en rojo para el resultado neto mientras la tabla de abajo,
+  // ya corregida, mostraba "-14.59%" en rojo para ese mismo número).
+  // varNom ya viene en la convención correcta (positivo=mejoró, ver
+  // _varNecesidad) así que no hace falta invertirlo; _varRealRes sí viene
+  // en la convención vieja (positivo=empeoró, abs-abs) y hay que
+  // invertirlo acá — sin tocar la variable compartida _varRealRes, que
+  // también alimenta la tarjeta KPI "Var. real" (ver más abajo, mismo
+  // ajuste) y el reporte imprimible/Excel.
   const _resRows = [
     { lbl:`${_tagMetricaCap} egresos`,  vA: egrADet, vB: egrBDet, acento:'var(--neg)', posEsBueno: false },
     ...(ingA||ingB ? [{ lbl:`${_tagMetricaCap} ingresos`, vA: ingA, vB: ingB, acento:'var(--pos)', posEsBueno: true }] : []),
-    { lbl:`Resultado (néc. fondos)${_sufMetrica}`, vA: necA, vB: necB, acento: necA!=null&&necA<0?'var(--neg)':'var(--pos)', posEsBueno: false, esResultado: true, vn: varNom==null?null:-varNom },
-    ...(ipc&&_resBSigned ? [{ lbl:`Resultado — Var. real (Fisher, IPC ${ipc}%)`, vA: _resASigned, vB: _resBSigned*(1+ipc/100), acento:'var(--dim)', note:true, posEsBueno: false, esResultado: true, vn: _varRealRes }] : []),
+    { lbl:`Resultado (néc. fondos)${_sufMetrica}`, vA: necA, vB: necB, acento: necA!=null&&necA<0?'var(--neg)':'var(--pos)', esResultado: true, vn: varNom },
+    ...(ipc&&_resBSigned ? [{ lbl:`Resultado — Var. real (Fisher, IPC ${ipc}%)`, vA: _resASigned, vB: _resBSigned*(1+ipc/100), acento:'var(--dim)', note:true, esResultado: true, vn: _varRealRes==null?null:-_varRealRes }] : []),
   ];
   resumenEl.innerHTML = `<div style="background:var(--s2);border:1px solid var(--bd);border-radius:4px;
     padding:10px 16px;font-family:var(--mono)">
@@ -19148,20 +19163,24 @@ function buildComparacionFlujos() {
             varCell = `<span style="font-size:8px;font-weight:600;color:${aEsDeficit?'var(--neg)':'var(--pos)'}">${aEsDeficit?'→ DÉFICIT':'→ SUPERÁVIT'}</span>`;
           } else if (row.vn !== undefined) {
             // row.vn ya viene con el signo exacto a mostrar en esta columna
-            // (quien arma _resRows se encarga de la convención) — nunca
-            // recalcularlo acá con otra fórmula, para que esta fila y su
-            // tarjeta KPI correspondiente siempre coincidan.
+            // (quien arma _resRows se encarga de la convención — siempre
+            // positivo=mejoró) — nunca recalcularlo acá con otra fórmula,
+            // para que esta fila y su tarjeta KPI correspondiente siempre
+            // coincidan. Color directo, sin posEsBueno: ya viene en la
+            // convención unificada positivo/verde=mejora.
             const vp = row.vn;
-            const c = vp==null?'var(--dim)': row.posEsBueno ? (vp>0?'var(--pos)':'var(--neg)') : (vp>0?'var(--neg)':'var(--pos)');
+            const c = vp==null?'var(--dim)':(vp>0?'var(--pos)':'var(--neg)');
             varCell = vp!=null ? `<span style="color:${c};font-weight:600">${vp>0?'+':''}${vp.toFixed(2)}%</span>` : '—';
           } else {
-            const vp = _varPct(row.vA, row.vB);
-            const c = vp==null?'var(--dim)': row.posEsBueno ? (vp>0?'var(--pos)':'var(--neg)') : (vp>0?'var(--neg)':'var(--pos)');
+            const _vpMag = _varPct(row.vA, row.vB);
+            const vp = _vpMag==null ? null : (row.posEsBueno ? _vpMag : -_vpMag);
+            const c = vp==null?'var(--dim)':(vp>0?'var(--pos)':'var(--neg)');
             varCell = vp!=null ? `<span style="color:${c};font-weight:600">${vp>0?'+':''}${vp.toFixed(2)}%</span>` : '—';
           }
         } else {
-          const vp = _varPct(row.vA, row.vB);
-          const c = vp==null?'var(--dim)': row.posEsBueno ? (vp>0?'var(--pos)':'var(--neg)') : (vp>0?'var(--neg)':'var(--pos)');
+          const _vpMag = _varPct(row.vA, row.vB);
+          const vp = _vpMag==null ? null : (row.posEsBueno ? _vpMag : -_vpMag);
+          const c = vp==null?'var(--dim)':(vp>0?'var(--pos)':'var(--neg)');
           varCell = vp!=null ? `<span style="color:${c};font-weight:600">${vp>0?'+':''}${vp.toFixed(2)}%</span>` : '—';
         }
         return `<tr${nota}>
@@ -19196,12 +19215,17 @@ function buildComparacionFlujos() {
     { l:`Resultado neto (actual)${_sufMetrica}`, v:fmtM(_resASigned), c:_resASigned==null?'var(--dim)':_resASigned<0?'var(--neg)':'var(--pos)', big:true,
       title:'Calculado de abajo hacia arriba (ingresos − egresos − 1,2% o rubro real de imp. créd/déb) — idéntico al que muestra el reporte imprimible/Excel comparativo.' },
     { l:`Resultado neto (anterior)${_sufMetrica}`, v:fmtM(_resBSigned), c:'var(--dim)' },
-    // Convención igual a la del reporte (pColor(-_varNomRes)): el texto muestra
-    // +30,79% tal cual (positivo = creció la magnitud del resultado/déficit),
-    // pero el color es "malo" (rojo) cuando esa magnitud crece — por eso se le
-    // pasa el signo invertido solo al color, nunca al valor mostrado.
-    { l:'Var. nominal', v:fmtP(_varNomRes),                                                      c:colVar(_varNomRes==null?null:-_varNomRes) },
-    { l:'Var. real (Fisher)', v:fmtP(_varRealRes),                                                c:colVar(_varRealRes==null?null:-_varRealRes) },
+    // Pedido explícito: mismo criterio visual en todo "Comparar flujos" —
+    // positivo/verde = mejora, negativo/rojo = empeora. _varNomRes/
+    // _varRealRes vienen en la convención abs-abs vieja (positivo = creció
+    // la magnitud del resultado/déficit, que es peor) — antes se mostraban
+    // tal cual y solo el color se invertía, contradiciendo a la tabla de
+    // detalle de abajo (ya corregida) para el mismo número. Se invierte
+    // acá el signo mostrado Y el que recibe colVar, sin tocar las
+    // variables compartidas _varNomRes/_varRealRes (las sigue usando el
+    // reporte imprimible/Excel con su propio ajuste).
+    { l:'Var. nominal', v:fmtP(_varNomRes==null?null:-_varNomRes),                                c:colVar(_varNomRes==null?null:-_varNomRes) },
+    { l:'Var. real (Fisher)', v:fmtP(_varRealRes==null?null:-_varRealRes),                        c:colVar(_varRealRes==null?null:-_varRealRes) },
     ...((_divergeA||_divergeB) ? [{ l:'⚠ Difiere de "Fondos solicitados"', v:fmtM(necA), c:'#ff8c47',
       title:'El monto declarado/editado a mano en "Fondos solicitados" difiere bastante del Resultado Neto calculado arriba — hacé clic para revisarlo en "Auditar flujos".',
       onclickFn:'auditarFlujosInconsistentes()' }] : []),
@@ -19988,23 +20012,37 @@ function exportarFlujoExcel() {
         <th>Var.</th>
       </tr></thead>
       <tbody>${(()=>{
-        const _vnE = (Math.abs(egrADet)&&Math.abs(egrBDet)) ? (Math.abs(egrADet)-Math.abs(egrBDet))/Math.abs(egrBDet)*100 : null;
+        // Pedido explícito: mismo criterio visual en todo "Comparar
+        // flujos" — positivo/verde = mejora, negativo/rojo = empeora.
+        // _vnE (egresos) e implícitamente la fila de Var. real venían en
+        // abs-abs crudo (positivo = creció la magnitud, que para egresos/
+        // déficit es peor) con el color flipeado vía pColor(vn,false) —
+        // mismo valor mostrado, color correcto, pero signo contradictorio
+        // con la tabla de detalle de abajo (ya corregida) para el mismo
+        // concepto. Se invierte acá el signo de egresos y de Var. real
+        // (ésta sin tocar la variable compartida _varRealRes, que también
+        // alimenta la pantalla/Excel con su propio ajuste) y se llama
+        // pColor con posGood=true siempre, ya que ambos quedan
+        // pre-firmados en la convención unificada.
+        const _vnEMag = (Math.abs(egrADet)&&Math.abs(egrBDet)) ? (Math.abs(egrADet)-Math.abs(egrBDet))/Math.abs(egrBDet)*100 : null;
+        const _vnE = _vnEMag==null ? null : -_vnEMag;
         const _vnI = (ingA&&ingB) ? (Math.abs(ingA)-Math.abs(ingB))/Math.abs(ingB)*100 : null;
         const _vnN = _varNecesidad(_necASignado, _necBSignado);
-        const _row = (lbl, vA, vB, vn, posGood) => `<tr style="border-top:1px solid ${T.bd}">
+        const _vnRealRes = _varRealRes==null ? null : -_varRealRes;
+        const _row = (lbl, vA, vB, vn) => `<tr style="border-top:1px solid ${T.bd}">
           <td style="padding:6px 14px;font-family:monospace;font-size:9.5px;color:${T.text}">${lbl}</td>
           <td style="padding:6px 10px;text-align:right;font-family:monospace;font-size:9.5px;font-weight:600;color:${T.text}">${C(vA)}</td>
           <td style="padding:6px 10px;text-align:right;font-family:monospace;font-size:9.5px;color:${T.dim}">${C(vB)}</td>
-          <td style="padding:6px 10px;text-align:right;font-family:monospace;font-size:9.5px;font-weight:600;color:${pColor(vn,posGood)}">${P(vn)}</td>
+          <td style="padding:6px 10px;text-align:right;font-family:monospace;font-size:9.5px;font-weight:600;color:${pColor(vn,true)}">${P(vn)}</td>
         </tr>`;
-        return _row(`${_tagMetricaCap} egresos`, egrADet, egrBDet, _vnE, false)
-             + _row(`${_tagMetricaCap} ingresos`, ingA, ingB, _vnI, true)
-             + _row(`Resultado (néc. fondos)${_sufMetrica}`, _necASignado, _necBSignado, _vnN, true)
+        return _row(`${_tagMetricaCap} egresos`, egrADet, egrBDet, _vnE)
+             + _row(`${_tagMetricaCap} ingresos`, ingA, ingB, _vnI)
+             + _row(`Resultado (néc. fondos)${_sufMetrica}`, _necASignado, _necBSignado, _vnN)
              + (ipc&&_varRealRes!=null ? `<tr style="border-top:1px solid ${T.bd};background:${T.acc}10">
                  <td style="padding:6px 14px;font-family:monospace;font-size:9px;font-style:italic;color:${T.dim}">Resultado — Var. real (Fisher, IPC ${ipc}%)</td>
                  <td style="padding:6px 10px;text-align:right;font-family:monospace;font-size:9.5px;color:${T.dim}">${C(_rNetASign)}</td>
                  <td style="padding:6px 10px;text-align:right;font-family:monospace;font-size:9.5px;color:${T.dim}">≈${C(_rNetBSign!=null?_rNetBSign*(1+ipc/100):null)}</td>
-                 <td style="padding:6px 10px;text-align:right;font-family:monospace;font-size:9.5px;font-weight:700;color:${pColor(_varRealRes)}">${P(_varRealRes)}</td>
+                 <td style="padding:6px 10px;text-align:right;font-family:monospace;font-size:9.5px;font-weight:700;color:${pColor(_vnRealRes,true)}">${P(_vnRealRes)}</td>
                </tr>` : '');
       })()}</tbody>
     </table>
@@ -20330,7 +20368,10 @@ function exportarComparativoExcelReal() {
     // Hoja de indicadores clave
     const aoaInd = [
       ['Indicador', fA.periodo, fB.periodo, 'Var. nominal %', 'Var. real (Fisher) %'],
-      ['Resultado neto', _resASigned, _resBSigned, _varNomRes != null ? parseFloat(_varNomRes.toFixed(2)) : null, _varRealRes != null ? parseFloat(_varRealRes.toFixed(2)) : null],
+      // Mismo criterio que pantalla/reporte imprimible: positivo=mejora —
+      // _varNomRes/_varRealRes vienen en abs-abs (positivo=empeoró), se
+      // invierten acá para esta hoja sin tocar las variables compartidas.
+      ['Resultado neto', _resASigned, _resBSigned, _varNomRes != null ? parseFloat((-_varNomRes).toFixed(2)) : null, _varRealRes != null ? parseFloat((-_varRealRes).toFixed(2)) : null],
       ['Cobertura ing/egr (%)', covA, covB, parseFloat((_vnAbs(covA, covB) ?? 0).toFixed(2)), null],
       ['Costo laboral', labA, labB, parseFloat((_vnAbs(labA, labB) ?? 0).toFixed(2)), parseFloat((_vrFisher(_vnAbs(labA, labB)) ?? 0).toFixed(2))],
       ['Cobertura ing/costo laboral (%)', labCovA, labCovB, null, null],
