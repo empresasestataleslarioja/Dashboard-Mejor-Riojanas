@@ -2284,13 +2284,26 @@ self.onmessage = async (e) => {
             background:#ff4766;color:#fff;font-size:8px;font-weight:700;
             align-items:center;justify-content:center;padding:0 2px">0</span>
         </button>
-        <div id="save-indicator" style="font-size:9px;color:var(--dim);font-family:var(--mono);white-space:nowrap">—</div>
+        <!-- Pedido explícito: este indicador no tenía ancho máximo — con
+             mensajes largos (ej. avisos de conflicto de sync) crecía sin
+             límite y corría TODO lo demás del topbar a su derecha cada vez
+             que cambiaba de texto ("la barra se mueve"). Ancho fijo con
+             "…" acá; el texto completo se sincroniza solo al title
+             (tooltip) vía _instalarTooltipSaveIndicator() más abajo, sin
+             tocar los ~20 lugares del código que le escriben el
+             textContent directamente. -->
+        <div id="save-indicator" style="font-size:9px;color:var(--dim);font-family:var(--mono);white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis">—</div>
         <button id="btn-autosync-toggle" onclick="_toggleAutoSync()"
           title="Auto-sync activo — click para pausar"
           style="padding:3px 7px;background:rgba(71,255,180,.1);border:1px solid rgba(71,255,180,.35);
           color:#1a9e68;font-family:var(--mono);font-size:9.5px;font-weight:600;border-radius:3px;
           cursor:pointer;white-space:nowrap;height:24px">🔄 Auto</button>
-        <div id="cloud-status-txt-top" style="font-size:9px;color:var(--dim);font-family:var(--mono);white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis"></div>
+        <!-- Pedido explícito: reducido a una referencia chica (ícono +
+             color de estado) en vez de la frase entera siempre visible —
+             el detalle completo ("Sincronizando…", "Sheets: <fecha>",
+             "Error Sheets") queda en el tooltip (title), armado en
+             updateCloudStatusBar(). -->
+        <div id="cloud-status-txt-top" title="" style="font-size:11px;color:var(--dim);font-family:var(--mono);white-space:nowrap"></div>
         <!-- Pedido explícito: botón para alternar entre la vista mobile
              automática (celular acostado) y forzar la vista de escritorio
              completa. Solo visible en ese contexto (ver
@@ -48614,6 +48627,20 @@ document.addEventListener('click', function(e) {
   }
 });
 
+// #save-indicator tiene ~20 puntos del código que le escriben el
+// textContent directamente (avisos de guardado, conflictos de sync,
+// errores…) — en vez de tocar cada uno para agregarle también un
+// title, se sincroniza solo acá: cualquier cambio de texto copia el
+// mensaje completo al tooltip, útil ahora que el div tiene un ancho
+// máximo fijo (ver HTML) y puede truncar con "…" mensajes largos.
+(function _instalarTooltipSaveIndicator() {
+  const el = document.getElementById('save-indicator');
+  if (!el) return;
+  const sync = () => { if (el.title !== el.textContent) el.title = el.textContent; };
+  new MutationObserver(sync).observe(el, { characterData: true, childList: true, subtree: true });
+  sync();
+})();
+
 // ── Estado visual del indicador ──────────────────────────────────
 function updateCloudStatusBar(state, detail) {
   // Si detail es un ISO (ej. savedAt de Sheets), formatearlo a fecha
@@ -48650,20 +48677,17 @@ function updateCloudStatusBar(state, detail) {
   const txt = document.getElementById('cloud-status-txt');
   if (txt) { txt.textContent = s.text; txt.style.color = s.color; }
 
-  // Info tag en topbar
+  // Info tag en topbar — pedido explícito: solo una referencia chica
+  // (ícono de estado), nunca la frase entera ocupando espacio fijo en el
+  // topbar; el detalle completo queda en el tooltip (title).
   const topTxt = document.getElementById('cloud-status-txt-top');
   if (topTxt) {
-    // Mostrar estado + fecha legible de última actualización
-    if (state === 'ok' && detail) {
-      topTxt.textContent = `Sheets: ${detailFmt}`;
-    } else if (state === 'syncing') {
-      topTxt.textContent = '⏳ sincronizando…';
-    } else if (state === 'error') {
-      topTxt.textContent = '✗ error Sheets';
-    } else {
-      topTxt.textContent = '';
-    }
-    topTxt.title = topTxt.textContent; // texto completo al pasar el mouse, por si queda truncado (max-width + ellipsis)
+    let full = '', icon = '';
+    if (state === 'ok' && detail) { full = `Sheets: ${detailFmt}`; icon = '✓'; }
+    else if (state === 'syncing')  { full = 'Sincronizando…';     icon = '⏳'; }
+    else if (state === 'error')    { full = 'Error Sheets';       icon = '✗'; }
+    topTxt.textContent = icon;
+    topTxt.title = full; // texto completo al pasar el mouse
     topTxt.style.color = s.color;
     topTxt.style.display = state === 'unconfigured' ? 'none' : 'inline';
   }
