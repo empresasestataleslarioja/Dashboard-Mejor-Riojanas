@@ -18147,11 +18147,29 @@ function _normalizarFlujoMeses(f, targetMeses) {
 // ── Mapeo manual de rubros entre períodos — selección múltiple N:M ───────────
 var _mapeoState = { selA: new Set(), selB: new Set(), empresa: null, claveA: null, claveB: null };
 
+// Vivían SOLO en localStorage (clave 'lr_flujos_mapeos_v1') — nunca viajaban
+// a Sheets ni con "↑ Publicar" ni con el auto-sync, así que un vínculo
+// definido en un dispositivo jamás aparecía en otro ("tiene la comparación
+// pero no muestra actualizados los conceptos vinculados" — reportado real).
+// Ahora viven en DATA.flujos_config.vinculos_manuales, que SÍ se publica y
+// se restaura (mismo mecanismo ya usado para .perfiles, ver
+// _guardarPerfilEmpresa/applyCloudData) — _loadMapeosFlujo migra una sola
+// vez lo que ya hubiera en el localStorage viejo de este dispositivo, para
+// no perder vínculos ya definidos antes de este fix.
 function _loadMapeosFlujo() {
-  try { return JSON.parse(localStorage.getItem('lr_flujos_mapeos_v1') || '{}'); } catch(e) { return {}; }
+  if (!DATA.flujos_config) DATA.flujos_config = {};
+  if (!DATA.flujos_config.vinculos_manuales) {
+    let migrado = {};
+    try { migrado = JSON.parse(localStorage.getItem('lr_flujos_mapeos_v1') || '{}'); } catch(e) {}
+    DATA.flujos_config.vinculos_manuales = migrado;
+  }
+  return DATA.flujos_config.vinculos_manuales;
 }
 function _saveMapeosFlujoLS(m) {
-  try { localStorage.setItem('lr_flujos_mapeos_v1', JSON.stringify(m)); } catch(e) {}
+  if (!DATA.flujos_config) DATA.flujos_config = {};
+  DATA.flujos_config.vinculos_manuales = m;
+  try { saveDataToLocalCache(); } catch(e) {}
+  try { marcarPendienteGuardar(['flujos']); } catch(e) {}
 }
 function _getMapeosFlujo(empresa, cA, cB) {
   const raw = ((_loadMapeosFlujo()[empresa] || {})[cA + '|' + cB]) || [];
@@ -18217,11 +18235,23 @@ function _borrarTodosMapeosFlujoLS(empresa, cA, cB) {
 // auto-matching — el ítem queda libre para matchear con OTRO candidato o
 // pasar a "sin equivalente" en el panel manual, donde el usuario puede
 // re-vincularlo a mano si corresponde.
+// Mismo fix que _loadMapeosFlujo/_saveMapeosFlujoLS arriba (ver su
+// comentario): antes vivían solo en localStorage y nunca sincronizaban
+// entre dispositivos. Ahora en DATA.flujos_config.vinculos_rechazados.
 function _loadAutoRechazados() {
-  try { return JSON.parse(localStorage.getItem('lr_flujos_auto_rechazados_v1') || '{}'); } catch(e) { return {}; }
+  if (!DATA.flujos_config) DATA.flujos_config = {};
+  if (!DATA.flujos_config.vinculos_rechazados) {
+    let migrado = {};
+    try { migrado = JSON.parse(localStorage.getItem('lr_flujos_auto_rechazados_v1') || '{}'); } catch(e) {}
+    DATA.flujos_config.vinculos_rechazados = migrado;
+  }
+  return DATA.flujos_config.vinculos_rechazados;
 }
 function _saveAutoRechazadosLS(m) {
-  try { localStorage.setItem('lr_flujos_auto_rechazados_v1', JSON.stringify(m)); } catch(e) {}
+  if (!DATA.flujos_config) DATA.flujos_config = {};
+  DATA.flujos_config.vinculos_rechazados = m;
+  try { saveDataToLocalCache(); } catch(e) {}
+  try { marcarPendienteGuardar(['flujos']); } catch(e) {}
 }
 function _getAutoRechazados(empresa, cA, cB) {
   const raw = ((_loadAutoRechazados()[empresa] || {})[cA + '|' + cB]) || [];
