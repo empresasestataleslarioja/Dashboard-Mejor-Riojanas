@@ -19118,26 +19118,21 @@ function buildComparacionFlujos() {
   const _varNomRes  = (_resASigned != null && _resBSigned) ? (Math.abs(_resASigned) - Math.abs(_resBSigned)) / Math.abs(_resBSigned) * 100 : null;
   const _varRealRes = (_varNomRes != null && ipc) ? ((1 + _varNomRes / 100) / (1 + ipc / 100) - 1) * 100 : null;
   Object.assign(window._compActiva, { _resASigned, _resBSigned, _varNomRes, _varRealRes });
-  // Pedido explícito: mismo criterio visual en todo "Comparar flujos" —
-  // positivo/verde = mejora, negativo/rojo = empeora. "Resultado (néc.
-  // fondos)" usaba varNom con el signo invertido (-varNom) y "Var. real"
-  // usaba _varRealRes tal cual — ambas convenciones "positivo = empeoró",
-  // opuestas a la de la tabla de detalle de abajo (que ya usa
-  // _varNecesidad, "positivo = mejoró") y contradictorias en la misma
-  // pantalla para el MISMO resultado (caso real: esta tarjeta mostraba
-  // "+14.59%" en rojo para el resultado neto mientras la tabla de abajo,
-  // ya corregida, mostraba "-14.59%" en rojo para ese mismo número).
-  // varNom ya viene en la convención correcta (positivo=mejoró, ver
-  // _varNecesidad) así que no hace falta invertirlo; _varRealRes sí viene
-  // en la convención vieja (positivo=empeoró, abs-abs) y hay que
-  // invertirlo acá — sin tocar la variable compartida _varRealRes, que
-  // también alimenta la tarjeta KPI "Var. real" (ver más abajo, mismo
-  // ajuste) y el reporte imprimible/Excel.
+  // Criterio confirmado: EGRESOS/IMP CRED-DÉB/SUBTOTAL/RESULTADO NETO se
+  // tratan todos igual — signo natural (creció la magnitud = positivo),
+  // color tipo egreso (positivo=rojo, negativo=verde), sin resguardo
+  // déficit↔superávit (los flujos reales siempre son deficitarios). Para
+  // "Resultado (néc. fondos)" se calcula un vn propio con esa misma
+  // fórmula abs-abs sobre necA/necB (sin tocar la variable compartida
+  // varNom, que sigue alimentando el informe Word con su propio criterio).
+  // _varRealRes ya viene en abs-abs (positivo=creció la magnitud) — mismo
+  // signo que necesita "igual que EGRESOS", no hace falta invertirlo.
+  const _vnNecFondos = (necA!=null&&necB!=null&&necB!==0) ? (Math.abs(necA)-Math.abs(necB))/Math.abs(necB)*100 : null;
   const _resRows = [
     { lbl:`${_tagMetricaCap} egresos`,  vA: egrADet, vB: egrBDet, acento:'var(--neg)', posEsBueno: false },
     ...(ingA||ingB ? [{ lbl:`${_tagMetricaCap} ingresos`, vA: ingA, vB: ingB, acento:'var(--pos)', posEsBueno: true }] : []),
-    { lbl:`Resultado (néc. fondos)${_sufMetrica}`, vA: necA, vB: necB, acento: necA!=null&&necA<0?'var(--neg)':'var(--pos)', esResultado: true, vn: varNom },
-    ...(ipc&&_resBSigned ? [{ lbl:`Resultado — Var. real (Fisher, IPC ${ipc}%)`, vA: _resASigned, vB: _resBSigned*(1+ipc/100), acento:'var(--dim)', note:true, esResultado: true, vn: _varRealRes==null?null:-_varRealRes }] : []),
+    { lbl:`Resultado (néc. fondos)${_sufMetrica}`, vA: necA, vB: necB, acento: necA!=null&&necA<0?'var(--neg)':'var(--pos)', esResultado: true, vn: _vnNecFondos },
+    ...(ipc&&_resBSigned ? [{ lbl:`Resultado — Var. real (Fisher, IPC ${ipc}%)`, vA: _resASigned, vB: _resBSigned*(1+ipc/100), acento:'var(--dim)', note:true, esResultado: true, vn: _varRealRes }] : []),
   ];
   resumenEl.innerHTML = `<div style="background:var(--s2);border:1px solid var(--bd);border-radius:4px;
     padding:10px 16px;font-family:var(--mono)">
@@ -19162,25 +19157,20 @@ function buildComparacionFlujos() {
             // Cambio de signo: mostrar etiqueta cualitativa
             varCell = `<span style="font-size:8px;font-weight:600;color:${aEsDeficit?'var(--neg)':'var(--pos)'}">${aEsDeficit?'→ DÉFICIT':'→ SUPERÁVIT'}</span>`;
           } else if (row.vn !== undefined) {
-            // row.vn ya viene con el signo exacto a mostrar en esta columna
-            // (quien arma _resRows se encarga de la convención — siempre
-            // positivo=mejoró) — nunca recalcularlo acá con otra fórmula,
-            // para que esta fila y su tarjeta KPI correspondiente siempre
-            // coincidan. Color directo, sin posEsBueno: ya viene en la
-            // convención unificada positivo/verde=mejora.
+            // row.vn viene con el signo natural (positivo=creció la magnitud
+            // del déficit/resultado) — "igual que EGRESOS": positivo=rojo,
+            // negativo=verde.
             const vp = row.vn;
-            const c = vp==null?'var(--dim)':(vp>0?'var(--pos)':'var(--neg)');
+            const c = vp==null?'var(--dim)':(vp>0?'var(--neg)':'var(--pos)');
             varCell = vp!=null ? `<span style="color:${c};font-weight:600">${vp>0?'+':''}${vp.toFixed(2)}%</span>` : '—';
           } else {
-            const _vpMag = _varPct(row.vA, row.vB);
-            const vp = _vpMag==null ? null : (row.posEsBueno ? _vpMag : -_vpMag);
-            const c = vp==null?'var(--dim)':(vp>0?'var(--pos)':'var(--neg)');
+            const vp = _varPct(row.vA, row.vB);
+            const c = vp==null?'var(--dim)':(row.posEsBueno ? (vp>0?'var(--pos)':'var(--neg)') : (vp>0?'var(--neg)':'var(--pos)'));
             varCell = vp!=null ? `<span style="color:${c};font-weight:600">${vp>0?'+':''}${vp.toFixed(2)}%</span>` : '—';
           }
         } else {
-          const _vpMag = _varPct(row.vA, row.vB);
-          const vp = _vpMag==null ? null : (row.posEsBueno ? _vpMag : -_vpMag);
-          const c = vp==null?'var(--dim)':(vp>0?'var(--pos)':'var(--neg)');
+          const vp = _varPct(row.vA, row.vB);
+          const c = vp==null?'var(--dim)':(row.posEsBueno ? (vp>0?'var(--pos)':'var(--neg)') : (vp>0?'var(--neg)':'var(--pos)'));
           varCell = vp!=null ? `<span style="color:${c};font-weight:600">${vp>0?'+':''}${vp.toFixed(2)}%</span>` : '—';
         }
         return `<tr${nota}>
@@ -19217,15 +19207,12 @@ function buildComparacionFlujos() {
     { l:`Resultado neto (anterior)${_sufMetrica}`, v:fmtM(_resBSigned), c:'var(--dim)' },
     // Pedido explícito: mismo criterio visual en todo "Comparar flujos" —
     // positivo/verde = mejora, negativo/rojo = empeora. _varNomRes/
-    // _varRealRes vienen en la convención abs-abs vieja (positivo = creció
-    // la magnitud del resultado/déficit, que es peor) — antes se mostraban
-    // tal cual y solo el color se invertía, contradiciendo a la tabla de
-    // detalle de abajo (ya corregida) para el mismo número. Se invierte
-    // acá el signo mostrado Y el que recibe colVar, sin tocar las
-    // variables compartidas _varNomRes/_varRealRes (las sigue usando el
-    // reporte imprimible/Excel con su propio ajuste).
-    { l:'Var. nominal', v:fmtP(_varNomRes==null?null:-_varNomRes),                                c:colVar(_varNomRes==null?null:-_varNomRes) },
-    { l:'Var. real (Fisher)', v:fmtP(_varRealRes==null?null:-_varRealRes),                        c:colVar(_varRealRes==null?null:-_varRealRes) },
+    // _varNomRes/_varRealRes ya vienen en abs-abs (positivo = creció la
+    // magnitud del resultado/déficit) — exactamente el signo natural que
+    // pide "igual que EGRESOS", así que el valor se muestra tal cual, sin
+    // invertir. Solo el color se invierte (positivo=rojo, no verde).
+    { l:'Var. nominal', v:fmtP(_varNomRes),                                c:colVar(_varNomRes==null?null:-_varNomRes) },
+    { l:'Var. real (Fisher)', v:fmtP(_varRealRes),                        c:colVar(_varRealRes==null?null:-_varRealRes) },
     ...((_divergeA||_divergeB) ? [{ l:'⚠ Difiere de "Fondos solicitados"', v:fmtM(necA), c:'#ff8c47',
       title:'El monto declarado/editado a mano en "Fondos solicitados" difiere bastante del Resultado Neto calculado arriba — hacé clic para revisarlo en "Auditar flujos".',
       onclickFn:'auditarFlujosInconsistentes()' }] : []),
@@ -19339,23 +19326,18 @@ function buildComparacionFlujos() {
       const soloA = !!(rA && !rB);
       const soloB = !!(!rA && rB);
       const sinPar = soloA || soloB;
-      // Variación siempre sobre valores absolutos
-      const _vnMag = (vA!=null&&vB!=null&&vB!==0) ? (Math.abs(vA)-Math.abs(vB))/Math.abs(vB)*100 : null;
-      const _vrMag = (_vnMag!=null&&ipc) ? ((1+_vnMag/100)/(1+ipc/100)-1)*100 : null;
-      // Pedido explícito: mismo criterio visual en todo "Comparar flujos"
-      // — positivo/verde = mejora, negativo/rojo = empeora, sea la fila un
-      // ingreso, un egreso o (más abajo) el impuesto. Para ingresos
-      // "mejora" ya coincide con el signo natural (subió = bueno =
-      // positivo); para egresos hay que invertir el signo (antes subir
-      // egresos, que es peor, se mostraba igual en positivo — solo el
-      // color avisaba que era malo, inconsistente con el resto del cuadro
-      // — ver SUBTOTAL/RESULTADO NETO, que ya usaban esta convención).
-      const vn = _vnMag==null ? null : (isIng ? _vnMag : -_vnMag);
-      const vr = _vrMag==null ? null : (isIng ? _vrMag : -_vrMag);
+      // Criterio confirmado por el usuario: el signo sigue la dirección
+      // natural del cambio de magnitud (aumentó = positivo, disminuyó =
+      // negativo) para TODAS las filas por igual; lo que cambia según el
+      // tipo es el COLOR — ingresos: positivo=verde (subir es bueno);
+      // egresos (y, más abajo, impuesto/subtotal/resultado, tratados
+      // igual que un egreso): positivo=rojo (subir es malo).
+      const vn = (vA!=null&&vB!=null&&vB!==0) ? (Math.abs(vA)-Math.abs(vB))/Math.abs(vB)*100 : null;
+      const vr = (vn!=null&&ipc) ? ((1+vn/100)/(1+ipc/100)-1)*100 : null;
       const vBEq = (vB!=null&&ipc) ? vB*(1+ipc/100) : null;
       const st = sinPar ? {bg:'',bt:'',fw:'400',c:'var(--dim)'} : _estComp(lbl,tipo);
-      const cv = vn==null?'var(--dim)':(vn>0?'var(--pos)':'var(--neg)');
-      const cr = vr==null?'var(--dim)':(vr>0?'var(--pos)':'var(--neg)');
+      const cv = vn==null?'var(--dim)': isIng?(vn>0?'var(--pos)':'var(--neg)'):(vn>0?'var(--neg)':'var(--pos)');
+      const cr = vr==null?'var(--dim)': isIng?(vr>0?'var(--pos)':'var(--neg)'):(vr>0?'var(--neg)':'var(--pos)');
       const bLabelDif = (_manual || _fuzzy) && rB && rB.label !== rA?.label
         ? `<span style="font-size:7px;color:var(--dim);margin-left:5px;opacity:.7" title="Vinculado ${_fuzzy?'automáticamente por similitud':'manualmente'} a: ${(rB.label||'').replace(/"/g,'&quot;')}">↔ ${(rB.label||'').substring(0,30)}${(rB.label||'').length>30?'…':''}</span>` : '';
       const manualTag = _manual ? `<span style="font-size:6.5px;color:#e8c84a;margin-left:4px;opacity:.8" title="Vínculo manual">⚙</span>` : '';
@@ -19388,15 +19370,13 @@ function buildComparacionFlujos() {
 
     // Fila calculada de total (TOTAL INGRESOS / TOTAL EGRESOS)
     const _mkTotalRow = (lbl, vA, vB, color, borderColor) => {
-      const _vnMag = (vA!=null&&vB!=null&&vB!==0) ? (Math.abs(vA)-Math.abs(vB))/Math.abs(vB)*100 : null;
-      const _vrMag = (_vnMag!=null&&ipc) ? ((1+_vnMag/100)/(1+ipc/100)-1)*100 : null;
+      const vn = (vA!=null&&vB!=null&&vB!==0) ? (Math.abs(vA)-Math.abs(vB))/Math.abs(vB)*100 : null;
+      const vr = (vn!=null&&ipc) ? ((1+vn/100)/(1+ipc/100)-1)*100 : null;
       const vBEq = (vB!=null&&ipc) ? vB*(1+ipc/100) : null;
       const isIng = lbl.includes('ING');
-      // Mismo criterio que _mkRow: positivo/verde = mejora (ver nota ahí).
-      const vn = _vnMag==null ? null : (isIng ? _vnMag : -_vnMag);
-      const vr = _vrMag==null ? null : (isIng ? _vrMag : -_vrMag);
-      const cv = vn==null?'var(--dim)':(vn>0?'var(--pos)':'var(--neg)');
-      const cr = vr==null?'var(--dim)':(vr>0?'var(--pos)':'var(--neg)');
+      // Mismo criterio que _mkRow: signo natural, color según tipo.
+      const cv = vn==null?'var(--dim)': isIng?(vn>0?'var(--pos)':'var(--neg)'):(vn>0?'var(--neg)':'var(--pos)');
+      const cr = vr==null?'var(--dim)': isIng?(vr>0?'var(--pos)':'var(--neg)'):(vr>0?'var(--neg)':'var(--pos)');
       return `<tr style="background:${color}18;border-top:2px solid ${color}">
         <td style="padding:7px 12px;font-size:9.5px;font-weight:700;color:${color};font-family:var(--mono);border-bottom:1px solid var(--bd)">${lbl}</td>
         <td style="padding:7px 10px;text-align:right;font-family:var(--mono);font-size:9.5px;font-weight:700;color:${color};border-bottom:1px solid var(--bd)">${fmtM(vA)}</td>
@@ -19430,26 +19410,16 @@ function buildComparacionFlujos() {
     const _cv = (vn, pos) => vn==null?'var(--dim)': (pos?(vn>0?'var(--pos)':'var(--neg)'):(vn>0?'var(--neg)':'var(--pos)'));
     const nCols = 2 + (ipc?1:0) + 2 + (ipcProy?1:0);
     const tfRow = (lbl, vA, vB, extra='') => {
-      // SUBTOTAL/RESULTADO son "más positivo siempre es mejor" (superávit
-      // mejor que déficit) — _varNecesidad ya da el signo correcto aunque
-      // el período cambie de déficit a superávit o viceversa, a diferencia
-      // de comparar solo magnitudes absolutas.
-      const vn = _varNecesidad(vA, vB);
-      // Nunca Fisher-deflactar vn (_vr(vn) = (1+vn/100)/(1+ipc/100)-1): esa
-      // fórmula asume que vn salió de magnitudes positivas, y da un
-      // resultado sin sentido si vA/vB son un déficit (negativo) — mismo
-      // bug ya corregido en las tarjetas KPI de pantalla (_varRealRes) y en
-      // "RESUMEN COMPARATIVO". Acá, igual que ahí, se compara vA
-      // directamente contra vB ya llevado a pesos de hoy (vBEq, la misma
-      // columna "≈" de esta fila) con el mismo _varNecesidad — así preserva
-      // el signo correcto ante un cambio déficit↔superávit y da un número
-      // que SÍ corresponde a los montos realmente mostrados en la fila.
+      // SUBTOTAL/RESULTADO se tratan "igual que EGRESOS" (confirmado por el
+      // usuario): el signo sigue la dirección natural del cambio de magnitud
+      // (crece el déficit = positivo), sin resguardo déficit↔superávit — en
+      // la práctica los flujos siempre son deficitarios. El color es tipo
+      // egreso: positivo (creció el déficit) = rojo, negativo (bajó) = verde.
+      const vn = _vn(vA, vB);
       const vBEq = (vB!=null&&ipc) ? vB*(1+ipc/100) : null;
-      const vr = _varNecesidad(vA, vBEq);
-      // pos=true: _varNecesidad ya devuelve más positivo=mejora (a diferencia
-      // de impRow más abajo, que usa un vn de magnitud simple donde más=peor).
-      const cv = _cv(vn, true);
-      const cr = _cv(vr, true);
+      const vr = _vn(vA, vBEq);
+      const cv = _cv(vn, false);
+      const cr = _cv(vr, false);
       return `<tr style="background:rgba(232,255,71,.05);border-top:2px solid var(--y21)">
         <td style="padding:7px 12px;font-size:9.5px;font-weight:700;color:var(--y21);font-family:var(--mono);border-bottom:1px solid var(--bd)">${lbl}${extra}</td>
         <td style="padding:7px 10px;text-align:right;font-family:var(--mono);font-size:9.5px;font-weight:700;color:var(--y21);border-bottom:1px solid var(--bd)">${fmtM(vA)}</td>
@@ -19461,22 +19431,19 @@ function buildComparacionFlujos() {
       </tr>`;
     };
     const impRow = (lbl, vA, vB) => {
-      // Mismo criterio que _mkRow/_mkTotalRow: el impuesto es un egreso —
-      // que suba es peor, así que se invierte el signo de _vn/_vr (antes
-      // se mostraba en positivo aunque coloreado en rojo, inconsistente
-      // con SUBTOTAL/RESULTADO NETO) y se reusa _cv con pos=true, igual
-      // que tfRow.
-      const _vnMag = _vn(vA, vB);
-      const vn = _vnMag==null ? null : -_vnMag;
-      const vr = _vr(_vnMag) == null ? null : -_vr(_vnMag);
+      // Mismo criterio que _mkRow/_mkTotalRow/tfRow: el impuesto es un
+      // egreso — el signo sigue la magnitud (sube=positivo), coloreado
+      // en rojo cuando sube (pos=false en _cv).
+      const vn = _vn(vA, vB);
+      const vr = _vr(vn);
       const vBEq = (vB!=null&&ipc) ? vB*(1+ipc/100) : null;
       return `<tr style="background:rgba(255,71,102,.04);border-top:1px solid rgba(255,71,102,.3)">
         <td style="padding:6px 12px;font-size:9px;font-weight:600;color:var(--neg);font-family:var(--mono);border-bottom:1px solid var(--bd)">${lbl}</td>
         <td style="padding:6px 10px;text-align:right;font-family:var(--mono);font-size:9px;font-weight:600;color:var(--neg);border-bottom:1px solid var(--bd)">${fmtM(-vA)}</td>
         <td style="padding:6px 10px;text-align:right;font-family:var(--mono);font-size:9px;color:var(--dim);border-bottom:1px solid var(--bd)">${fmtM(-vB)}</td>
         ${ipc?`<td style="padding:6px 10px;text-align:right;font-family:var(--mono);font-size:9px;color:var(--dim);border-bottom:1px solid var(--bd)">${fmtMEq(-vBEq)}</td>`:''}
-        <td style="padding:6px 10px;text-align:right;font-family:var(--mono);font-size:9px;color:${_cv(vn,true)};border-bottom:1px solid var(--bd)">${fmtP(vn)}</td>
-        <td style="padding:6px 10px;text-align:right;font-family:var(--mono);font-size:9px;color:${_cv(vr,true)};border-bottom:1px solid var(--bd)">${fmtP(vr)}</td>
+        <td style="padding:6px 10px;text-align:right;font-family:var(--mono);font-size:9px;color:${_cv(vn,false)};border-bottom:1px solid var(--bd)">${fmtP(vn)}</td>
+        <td style="padding:6px 10px;text-align:right;font-family:var(--mono);font-size:9px;color:${_cv(vr,false)};border-bottom:1px solid var(--bd)">${fmtP(vr)}</td>
         ${ipcProy?`<td style="padding:6px 10px;text-align:right;font-family:var(--mono);font-size:9px;color:var(--neg);border-bottom:1px solid var(--bd)">${fmtM(-vA*(1+ipcProy/100))}</td>`:''}
       </tr>`;
     };
@@ -19858,11 +19825,11 @@ function exportarFlujoExcel() {
     const _vnMag=(vA!=null&&vB!=null&&vB!==0)?(Math.abs(vA)-Math.abs(vB))/Math.abs(vB)*100:null;
     const _vrMag=(_vnMag!=null&&ipc)?((1+_vnMag/100)/(1+ipc/100)-1)*100:null;
     const isIng=tipo==='ingreso'; const isRes=tipo==='resultado'||tipo==='total';
-    // Mismo criterio que la pantalla (_mkRow/_mkTotalRow): positivo/verde
-    // = mejora, negativo/rojo = empeora — para egresos (isIng=false) se
-    // invierte el signo de la magnitud antes de pintar/mostrar.
-    const vn=_vnMag==null?null:(isIng?_vnMag:-_vnMag);
-    const vr=_vrMag==null?null:(isIng?_vrMag:-_vrMag);
+    // Mismo criterio que la pantalla (_mkRow/_mkTotalRow): signo natural
+    // de la magnitud (crece=positivo) siempre; pColor/pBg ya resuelven el
+    // color según tipo (isIng).
+    const vn=_vnMag;
+    const vr=_vrMag;
     const bgBase=isRes?T.acc+'18':isIng?T.pos+'12':T.s1;
     const bg=sinPar?(soloA?T.pos+'14':T.neg+'14'):bgBase;
     const fw=isRes?'700':isIng?'500':'400';
@@ -19876,8 +19843,8 @@ function exportarFlujoExcel() {
       <td style="padding:6px 10px;text-align:right;border-bottom:1px solid ${T.bd};font-family:monospace;font-size:10px;font-weight:${fw};color:${soloB?T.dim:(vA!=null&&vA<0?T.neg:T.text)}">${soloB?'—':C(vA)}</td>
       <td style="padding:6px 10px;text-align:right;border-bottom:1px solid ${T.bd};font-family:monospace;font-size:10px;color:${T.dim}">${soloA?'—':C(vB)}</td>
       ${ipc?`<td style="padding:6px 10px;text-align:right;border-bottom:1px solid ${T.bd};font-family:monospace;font-size:9px;color:${T.dim}88">${sinPar||!vBEq?'—':'≈'+C(vBEq)}</td>`:''}
-      <td style="padding:6px 10px;text-align:right;border-bottom:1px solid ${T.bd};font-family:monospace;font-size:10px;font-weight:600;color:${sinPar?T.dim:pColor(vn,true)};background:${sinPar?'transparent':pBg(vn,true)};border-radius:3px">${sinPar?(soloA?'nuevo':'baja'):P(vn)}</td>
-      <td style="padding:6px 10px;text-align:right;border-bottom:1px solid ${T.bd};font-family:monospace;font-size:10px;font-weight:600;color:${sinPar?T.dim:pColor(vr,true)};background:${sinPar?'transparent':pBg(vr,true)};border-radius:3px">${sinPar?'—':P(vr)}</td>
+      <td style="padding:6px 10px;text-align:right;border-bottom:1px solid ${T.bd};font-family:monospace;font-size:10px;font-weight:600;color:${sinPar?T.dim:pColor(vn,isIng)};background:${sinPar?'transparent':pBg(vn,isIng)};border-radius:3px">${sinPar?(soloA?'nuevo':'baja'):P(vn)}</td>
+      <td style="padding:6px 10px;text-align:right;border-bottom:1px solid ${T.bd};font-family:monospace;font-size:10px;font-weight:600;color:${sinPar?T.dim:pColor(vr,isIng)};background:${sinPar?'transparent':pBg(vr,isIng)};border-radius:3px">${sinPar?'—':P(vr)}</td>
     </tr>`;
   }).join('');
 
@@ -20012,37 +19979,31 @@ function exportarFlujoExcel() {
         <th>Var.</th>
       </tr></thead>
       <tbody>${(()=>{
-        // Pedido explícito: mismo criterio visual en todo "Comparar
-        // flujos" — positivo/verde = mejora, negativo/rojo = empeora.
-        // _vnE (egresos) e implícitamente la fila de Var. real venían en
-        // abs-abs crudo (positivo = creció la magnitud, que para egresos/
-        // déficit es peor) con el color flipeado vía pColor(vn,false) —
-        // mismo valor mostrado, color correcto, pero signo contradictorio
-        // con la tabla de detalle de abajo (ya corregida) para el mismo
-        // concepto. Se invierte acá el signo de egresos y de Var. real
-        // (ésta sin tocar la variable compartida _varRealRes, que también
-        // alimenta la pantalla/Excel con su propio ajuste) y se llama
-        // pColor con posGood=true siempre, ya que ambos quedan
-        // pre-firmados en la convención unificada.
-        const _vnEMag = (Math.abs(egrADet)&&Math.abs(egrBDet)) ? (Math.abs(egrADet)-Math.abs(egrBDet))/Math.abs(egrBDet)*100 : null;
-        const _vnE = _vnEMag==null ? null : -_vnEMag;
+        // Criterio confirmado: EGRESOS/SUBTOTAL/RESULTADO/IMP CRED-DÉB
+        // comparten signo natural (crece=positivo) y color tipo egreso
+        // (positivo=rojo); INGRESOS mantiene su signo natural con color
+        // tipo ingreso (positivo=verde). "Resultado (néc. fondos)" usa la
+        // misma fórmula abs-abs que egresos (sin _varNecesidad, sin
+        // resguardo déficit↔superávit) y "Var. real" reusa _varRealRes
+        // (ya abs-abs) tal cual, sin invertir.
+        const _vnE = (Math.abs(egrADet)&&Math.abs(egrBDet)) ? (Math.abs(egrADet)-Math.abs(egrBDet))/Math.abs(egrBDet)*100 : null;
         const _vnI = (ingA&&ingB) ? (Math.abs(ingA)-Math.abs(ingB))/Math.abs(ingB)*100 : null;
-        const _vnN = _varNecesidad(_necASignado, _necBSignado);
-        const _vnRealRes = _varRealRes==null ? null : -_varRealRes;
-        const _row = (lbl, vA, vB, vn) => `<tr style="border-top:1px solid ${T.bd}">
+        const _vnN = (_necASignado!=null&&_necBSignado!=null&&_necBSignado!==0) ? (Math.abs(_necASignado)-Math.abs(_necBSignado))/Math.abs(_necBSignado)*100 : null;
+        const _vnRealRes = _varRealRes;
+        const _row = (lbl, vA, vB, vn, isIng=false) => `<tr style="border-top:1px solid ${T.bd}">
           <td style="padding:6px 14px;font-family:monospace;font-size:9.5px;color:${T.text}">${lbl}</td>
           <td style="padding:6px 10px;text-align:right;font-family:monospace;font-size:9.5px;font-weight:600;color:${T.text}">${C(vA)}</td>
           <td style="padding:6px 10px;text-align:right;font-family:monospace;font-size:9.5px;color:${T.dim}">${C(vB)}</td>
-          <td style="padding:6px 10px;text-align:right;font-family:monospace;font-size:9.5px;font-weight:600;color:${pColor(vn,true)}">${P(vn)}</td>
+          <td style="padding:6px 10px;text-align:right;font-family:monospace;font-size:9.5px;font-weight:600;color:${pColor(vn,isIng)}">${P(vn)}</td>
         </tr>`;
-        return _row(`${_tagMetricaCap} egresos`, egrADet, egrBDet, _vnE)
-             + _row(`${_tagMetricaCap} ingresos`, ingA, ingB, _vnI)
-             + _row(`Resultado (néc. fondos)${_sufMetrica}`, _necASignado, _necBSignado, _vnN)
+        return _row(`${_tagMetricaCap} egresos`, egrADet, egrBDet, _vnE, false)
+             + _row(`${_tagMetricaCap} ingresos`, ingA, ingB, _vnI, true)
+             + _row(`Resultado (néc. fondos)${_sufMetrica}`, _necASignado, _necBSignado, _vnN, false)
              + (ipc&&_varRealRes!=null ? `<tr style="border-top:1px solid ${T.bd};background:${T.acc}10">
                  <td style="padding:6px 14px;font-family:monospace;font-size:9px;font-style:italic;color:${T.dim}">Resultado — Var. real (Fisher, IPC ${ipc}%)</td>
                  <td style="padding:6px 10px;text-align:right;font-family:monospace;font-size:9.5px;color:${T.dim}">${C(_rNetASign)}</td>
                  <td style="padding:6px 10px;text-align:right;font-family:monospace;font-size:9.5px;color:${T.dim}">≈${C(_rNetBSign!=null?_rNetBSign*(1+ipc/100):null)}</td>
-                 <td style="padding:6px 10px;text-align:right;font-family:monospace;font-size:9.5px;font-weight:700;color:${pColor(_vnRealRes,true)}">${P(_vnRealRes)}</td>
+                 <td style="padding:6px 10px;text-align:right;font-family:monospace;font-size:9.5px;font-weight:700;color:${pColor(_vnRealRes,false)}">${P(_vnRealRes)}</td>
                </tr>` : '');
       })()}</tbody>
     </table>
@@ -20174,43 +20135,35 @@ function exportarFlujoExcel() {
         const _vn2 = (a,b) => (a!=null&&b!=null&&b!==0)?(Math.abs(a)-Math.abs(b))/Math.abs(b)*100:null;
         const _vr2 = (vn) => (vn!=null&&ipc)?((1+vn/100)/(1+ipc/100)-1)*100:null;
         const pC = (v,posGood) => v==null?T.dim:(posGood?(v>0?T.pos:T.neg):(v>0?T.neg:T.pos));
-        // SUBTOTAL/RESULTADO: "más positivo siempre es mejor" — _varNecesidad
-        // da el signo correcto aunque el período cambie de déficit a
-        // superávit o viceversa (ver misma nota en la vista interactiva).
+        // SUBTOTAL/RESULTADO: "igual que EGRESOS" — signo natural de la
+        // magnitud (crece el déficit=positivo), color tipo egreso
+        // (positivo=rojo), sin resguardo déficit↔superávit.
         const tfR = (lbl, vA, vB) => {
-          // vr: nunca Fisher-deflactar vn (_vr2) — da un número sin sentido
-          // si vA/vB son un déficit (negativo); se compara vA directamente
-          // contra vB ya llevado a pesos de hoy (vBEq), igual criterio que
-          // ya corrige tfRow/_varRealRes más arriba y en pantalla.
-          const vn=_varNecesidad(vA,vB);
+          const vn=_vn2(vA,vB);
           const vBEq=(vB!=null&&ipc)?vB*(1+ipc/100):null;
-          const vr=_varNecesidad(vA,vBEq);
+          const vr=_vn2(vA,vBEq);
           return `<tr style="background:${T.acc}18;border-top:2px solid ${T.acc}">
             <td style="padding:8px 14px;font-family:monospace;font-size:10px;font-weight:700;color:${T.acc}">${lbl}</td>
             <td style="padding:8px 10px;text-align:right;font-family:monospace;font-size:10px;font-weight:700;color:${T.acc}">${C(vA)}</td>
             <td style="padding:8px 10px;text-align:right;font-family:monospace;font-size:10px;color:${T.dim}">${C(vB)}</td>
             ${ipc?`<td style="padding:8px 10px;text-align:right;font-family:monospace;font-size:9px;color:${T.dim}88">${vBEq?'≈'+C(vBEq):'—'}</td>`:''}
-            <td style="padding:8px 10px;text-align:right;font-family:monospace;font-size:10px;font-weight:700;color:${pC(vn,true)}">${P(vn)}</td>
-            <td style="padding:8px 10px;text-align:right;font-family:monospace;font-size:10px;font-weight:700;color:${pC(vr,true)}">${P(vr)}</td>
+            <td style="padding:8px 10px;text-align:right;font-family:monospace;font-size:10px;font-weight:700;color:${pC(vn,false)}">${P(vn)}</td>
+            <td style="padding:8px 10px;text-align:right;font-family:monospace;font-size:10px;font-weight:700;color:${pC(vr,false)}">${P(vr)}</td>
           </tr>`;
         };
         const impR = (lbl, vA, vB) => {
-          // Mismo criterio que compTableRows/tfR: el impuesto es un egreso
-          // — que suba es peor, así que se invierte el signo antes de
-          // pintar/mostrar (antes se mostraba en positivo aunque
-          // coloreado en rojo, inconsistente con SUBTOTAL/RESULTADO NETO).
-          const _vnMag=_vn2(vA,vB);
-          const vn=_vnMag==null?null:-_vnMag;
-          const _vrMag=_vr2(_vnMag);
-          const vr=_vrMag==null?null:-_vrMag;
+          // Mismo criterio que compTableRows/tfR: el impuesto es un
+          // egreso — signo natural, color rojo cuando sube.
+          const vn=_vn2(vA,vB);
+          const vr=_vr2(vn);
           const vBEq=(vB!=null&&ipc)?vB*(1+ipc/100):null;
           return `<tr style="background:${T.neg}10;border-top:1px solid ${T.neg}44">
             <td style="padding:6px 14px;font-family:monospace;font-size:9.5px;font-weight:600;color:${T.neg}">${lbl}</td>
             <td style="padding:6px 10px;text-align:right;font-family:monospace;font-size:9.5px;font-weight:600;color:${T.neg}">${C(-vA)}</td>
             <td style="padding:6px 10px;text-align:right;font-family:monospace;font-size:9.5px;color:${T.dim}">${C(-vB)}</td>
             ${ipc?`<td style="padding:6px 10px;text-align:right;font-family:monospace;font-size:9px;color:${T.dim}88">${vBEq?'≈'+C(-vBEq):'—'}</td>`:''}
-            <td style="padding:6px 10px;text-align:right;font-family:monospace;font-size:9.5px;color:${pC(vn,true)}">${P(vn)}</td>
-            <td style="padding:6px 10px;text-align:right;font-family:monospace;font-size:9.5px;color:${pC(vr,true)}">${P(vr)}</td>
+            <td style="padding:6px 10px;text-align:right;font-family:monospace;font-size:9.5px;color:${pC(vn,false)}">${P(vn)}</td>
+            <td style="padding:6px 10px;text-align:right;font-family:monospace;font-size:9.5px;color:${pC(vr,false)}">${P(vr)}</td>
           </tr>`;
         };
         return tfR(`SUBTOTAL INGRESOS − EGRESOS${_sufMetrica}`, subA, subB)
@@ -20295,11 +20248,6 @@ function exportarComparativoExcelReal() {
     const _vnAbs = (a, b) => (a != null && b != null && b !== 0) ? (Math.abs(a) - Math.abs(b)) / Math.abs(b) * 100 : null;
     const _vrFisher = (vn) => (vn != null && ipc) ? ((1 + vn / 100) / (1 + ipc / 100) - 1) * 100 : null;
     const _vBEq = (v) => (v != null && ipc) ? v * (1 + ipc / 100) : null;
-    // Mismo criterio que pantalla/reporte imprimible: positivo = mejora,
-    // negativo = empeora — para egresos hay que invertir el signo de la
-    // magnitud (_vnAbs da positivo cuando el egreso crece, que es peor).
-    const _vnEgr = (a, b) => { const v = _vnAbs(a, b); return v == null ? null : -v; };
-    const _vrEgr = (a, b) => { const v = _vrFisher(_vnAbs(a, b)); return v == null ? null : -v; };
 
     // Mismo cálculo bottom-up que ya usan la pantalla y el reporte imprimible
     const _rubroImpA = (fA.rubros || []).find(r => !r.esTotal && _esImpCredDeb(r.label) && r.actual != null);
@@ -20347,18 +20295,18 @@ function exportarComparativoExcelReal() {
     aoa.push(_fila(`${_tagMetricaCap} ingresos${_sufMetrica}`, '', ingA, ingB, _vnAbs(ingA, ingB), _vrFisher(_vnAbs(ingA, ingB))));
     _detalle.filter(({ rA, rB }) => (rA?.tipo || rB?.tipo) !== 'ingreso').forEach(({ rA, rB }) => {
       const vA = rA?.actual ?? null, vB = rB?.actual ?? null;
-      aoa.push(_fila(rA?.label || rB?.label || '', 'Egreso', vA, vB, _vnEgr(vA, vB), _vrEgr(vA, vB)));
+      aoa.push(_fila(rA?.label || rB?.label || '', 'Egreso', vA, vB, _vnAbs(vA, vB), _vrFisher(_vnAbs(vA, vB))));
     });
     const egrADetNeg = egrADet != null ? -Math.abs(egrADet) : null;
     const egrBDetNeg = egrBDet != null ? -Math.abs(egrBDet) : null;
-    aoa.push(_fila(`${_tagMetricaCap} egresos${_sufMetrica}`, '', egrADetNeg, egrBDetNeg, _vnEgr(egrADetNeg, egrBDetNeg), _vrEgr(egrADetNeg, egrBDetNeg)));
+    aoa.push(_fila(`${_tagMetricaCap} egresos${_sufMetrica}`, '', egrADetNeg, egrBDetNeg, _vnAbs(egrADetNeg, egrBDetNeg), _vrFisher(_vnAbs(egrADetNeg, egrBDetNeg))));
     aoa.push([]);
-    // SUBTOTAL/RESULTADO: _varNecesidad (más positivo=mejora), no abs-abs —
-    // mismo criterio ya corregido en pantalla y en el reporte imprimible.
-    const vnSub = _varNecesidad(subA, subB);
-    aoa.push(_fila(`SUBTOTAL INGRESOS − EGRESOS${_sufMetrica}`, '', subA, subB, vnSub, _varNecesidad(subA, _vBEq(subB))));
-    aoa.push(_fila('IMP. SOBRE CRÉDITO/DÉBITO (1,2%)', '', -impA, -impB, _vnEgr(impA, impB), _vrEgr(impA, impB)));
-    aoa.push(_fila(`RESULTADO NETO${_sufMetrica}`, '', resA, resB, _varNecesidad(resA, resB), _varNecesidad(resA, _vBEq(resB))));
+    // SUBTOTAL/RESULTADO: "igual que EGRESOS" — abs-abs siempre, sin
+    // resguardo déficit↔superávit.
+    const vnSub = _vnAbs(subA, subB);
+    aoa.push(_fila(`SUBTOTAL INGRESOS − EGRESOS${_sufMetrica}`, '', subA, subB, vnSub, _vnAbs(subA, _vBEq(subB))));
+    aoa.push(_fila('IMP. SOBRE CRÉDITO/DÉBITO (1,2%)', '', -impA, -impB, _vnAbs(impA, impB), _vrFisher(_vnAbs(impA, impB))));
+    aoa.push(_fila(`RESULTADO NETO${_sufMetrica}`, '', resA, resB, _vnAbs(resA, resB), _vnAbs(resA, _vBEq(resB))));
 
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     ws['!cols'] = [{ wch: 46 }, { wch: 10 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 14 }, { wch: 18 }];
@@ -20368,10 +20316,10 @@ function exportarComparativoExcelReal() {
     // Hoja de indicadores clave
     const aoaInd = [
       ['Indicador', fA.periodo, fB.periodo, 'Var. nominal %', 'Var. real (Fisher) %'],
-      // Mismo criterio que pantalla/reporte imprimible: positivo=mejora —
-      // _varNomRes/_varRealRes vienen en abs-abs (positivo=empeoró), se
-      // invierten acá para esta hoja sin tocar las variables compartidas.
-      ['Resultado neto', _resASigned, _resBSigned, _varNomRes != null ? parseFloat((-_varNomRes).toFixed(2)) : null, _varRealRes != null ? parseFloat((-_varRealRes).toFixed(2)) : null],
+      // _varNomRes/_varRealRes ya vienen en abs-abs (positivo=creció la
+      // magnitud) — mismo signo natural que "igual que EGRESOS" pide, sin
+      // invertir.
+      ['Resultado neto', _resASigned, _resBSigned, _varNomRes != null ? parseFloat(_varNomRes.toFixed(2)) : null, _varRealRes != null ? parseFloat(_varRealRes.toFixed(2)) : null],
       ['Cobertura ing/egr (%)', covA, covB, parseFloat((_vnAbs(covA, covB) ?? 0).toFixed(2)), null],
       ['Costo laboral', labA, labB, parseFloat((_vnAbs(labA, labB) ?? 0).toFixed(2)), parseFloat((_vrFisher(_vnAbs(labA, labB)) ?? 0).toFixed(2))],
       ['Cobertura ing/costo laboral (%)', labCovA, labCovB, null, null],
