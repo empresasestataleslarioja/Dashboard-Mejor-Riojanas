@@ -9491,7 +9491,29 @@ table{width:100%;border-collapse:collapse}
 @media print{
   *{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important}
   body{padding:8px 8px 8px 42px}
-  .row2,#bal-reexp-integ-wrap{break-inside:avoid}
+  /* El layout de 2 columnas (.row2/.row3/#bal-reexp-integ-wrap son CSS
+     Grid) no pagina de forma confiable al imprimir: el motor de
+     impresión no fragmenta bien el contenido de un grid, así que pedirle
+     que "no se corte" (break-inside:avoid) sobre TODO el grid solo
+     lograba que, si no entraba completo en lo que quedaba de la hoja,
+     saltara entero a la próxima — dejando huecos en blanco enormes (caso
+     real: RIOJA VIAL S.A.U. 2025, hoja 1 con el encabezado y nada más
+     abajo) y, cuando ni una hoja en blanco alcanzaba, un corte real en
+     medio de la tabla. Se pasa a columna única (las 2 tarjetas apiladas,
+     una abajo de la otra a todo el ancho) SOLO para impresión — en la
+     vista previa en pantalla sigue siendo 2 columnas — así cada tarjeta
+     es un bloque normal que el navegador sí sabe fragmentar entre hojas
+     sin recortar contenido, repitiendo el encabezado de cada tabla si le
+     toca continuar en la hoja siguiente. #bal-reexp-integ-wrap además
+     recibe su "display:grid" por estilo inline desde JS (según tenga o no
+     contenido), que le gana a una regla de hoja de estilos sin
+     !important, así que acá se fuerza con !important para que la columna
+     única también aplique ahí. */
+  .row2,.row3,#bal-reexp-integ-wrap{display:block !important}
+  .row2 .card,.row3 .card,#bal-reexp-integ-wrap .card{margin-bottom:12px}
+  .card{break-inside:avoid}
+  tr{break-inside:avoid}
+  thead{display:table-header-group}
 }
 </style>
 </head>
