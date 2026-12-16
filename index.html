@@ -17062,13 +17062,35 @@ function _renderHistoricoCobertura(body, empresa, tipo) {
 // Almacena decisiones explícitas del usuario sobre qué rubros incluir/excluir
 // en los indicadores. Prevalecen sobre la detección automática.
 // Estructura: { [flujoKey]: { ingOp: {label: true|false}, laboral: {label: true|false} } }
+// Vivía SOLO en localStorage — mismo bug ya corregido para vínculos/perfiles/
+// histórico de cobertura: nunca viajaba a Sheets, así que esta clasificación
+// manual (qué rubro cuenta como ingreso operativo/costo laboral) quedaba
+// distinta en cada dispositivo — reportado real: los indicadores
+// automáticos ("📊 flujo cargado") de una misma empresa no coincidían entre
+// dispositivos porque cada uno tenía su propia selección de conceptos sin
+// publicar. Ahora vive en DATA.flujos_config.rubros_cfg, mismo mecanismo
+// que el resto (migración reintentable + fusión fina por flujoKey, ver
+// _marcarFlujosConfigSucio/applyCloudData).
 const _LS_RUBROS_CFG = 'lr_flujo_rubros_cfg_v1';
 
 function _flujoKey(f) {
   return ((f.empresa||'')+'__'+(f.periodo||'')).replace(/\s+/g,'_');
 }
+let _rubrosCfgMigracionHecha = false;
 function _getRubrosCfg(f) {
-  try { return JSON.parse(localStorage.getItem(_LS_RUBROS_CFG) || '{}'); } catch(e) { return {}; }
+  if (!DATA.flujos_config) DATA.flujos_config = {};
+  if (!DATA.flujos_config.rubros_cfg) DATA.flujos_config.rubros_cfg = {};
+  if (!_rubrosCfgMigracionHecha) {
+    _rubrosCfgMigracionHecha = true;
+    let migrado = {};
+    try { migrado = JSON.parse(localStorage.getItem(_LS_RUBROS_CFG) || '{}'); } catch(e) {}
+    const faltantes = Object.keys(migrado).filter(k => !DATA.flujos_config.rubros_cfg[k]);
+    if (faltantes.length) {
+      faltantes.forEach(k => { DATA.flujos_config.rubros_cfg[k] = migrado[k]; });
+      try { saveDataToLocalCache(); marcarPendienteGuardar(['flujos']); } catch(e) {}
+    }
+  }
+  return DATA.flujos_config.rubros_cfg;
 }
 function _setRubroOverride(f, categoria, label, valor) {
   // valor: true = incluir, false = excluir, null = auto (borra el override)
@@ -17078,15 +17100,14 @@ function _setRubroOverride(f, categoria, label, valor) {
   if (!all[key][categoria]) all[key][categoria] = {};
   if (valor === null) { delete all[key][categoria][label]; }
   else { all[key][categoria][label] = valor; }
-  try { localStorage.setItem(_LS_RUBROS_CFG, JSON.stringify(all)); } catch(e) {}
+  _marcarFlujosConfigSucio('rubros_cfg', key);
+  try { saveDataToLocalCache(); } catch(e) {}
+  try { marcarPendienteGuardar(['flujos']); } catch(e) {}
 }
 function _getRubroOverride(f, categoria, label) {
   // Devuelve: true | false | null (null = sin override, usar auto)
-  try {
-    const all = JSON.parse(localStorage.getItem(_LS_RUBROS_CFG) || '{}');
-    const cat = all[_flujoKey(f)]?.[categoria];
-    return cat && label in cat ? cat[label] : null;
-  } catch(e) { return null; }
+  const cat = _getRubrosCfg(f)[_flujoKey(f)]?.[categoria];
+  return cat && label in cat ? cat[label] : null;
 }
 
 // ── Popover interactivo de rubros ────────────────────────────────────────────
@@ -51226,7 +51247,7 @@ function applyCloudData(cloud, opts) {
   // seteado en cada guardado real) — solo la empresa efectivamente tocada
   // localmente sin publicar prevalece; el resto adopta Sheets tal cual,
   // sea cual sea el motivo de que 'flujos' esté pendiente.
-  const _FLUJOS_CONFIG_CLAVES_POR_EMPRESA = new Set(['perfiles', 'vinculos_manuales', 'vinculos_rechazados', 'historico_cobertura_manual']);
+  const _FLUJOS_CONFIG_CLAVES_POR_EMPRESA = new Set(['perfiles', 'vinculos_manuales', 'vinculos_rechazados', 'historico_cobertura_manual', 'rubros_cfg']);
   if (Array.isArray(cloud.flujos_config) && cloud.flujos_config.length) {
     const _flujosConfigPrevio = _seccionPendiente('flujos') ? DATA.flujos_config : null;
     DATA.flujos_config = {};
