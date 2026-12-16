@@ -46765,15 +46765,24 @@ const CLOUD_URL_DEFAULT   = 'https://script.google.com/macros/s/AKfycbzzUFeOD9F7
 const CLOUD_TOKEN_DEFAULT = 'LR2025token'; // mantenido por compatibilidad, ya no se valida
 
 // ── Marca de versión del código de sincronización ──────────────────
-// Se incrementa cada vez que cambia la lógica de publicación/conflicto
-// (guardia multi-dispositivo, comparación por hora, etc.) — NO es la
-// versión general del dashboard. Se agrega al "updatedBy" de cada
-// publicación (ver _updatedByConBuild) para que, si vuelve a pasar que
-// un dispositivo pisa Sheets, el aviso de conflicto muestre con qué
-// build publicó — así se puede confirmar directamente si ese
-// dispositivo todavía corre código viejo (sin estas protecciones) en
-// vez de tener que asumirlo.
-const SYNC_BUILD = '2026-10-07.5';
+// Se agrega al "updatedBy" de cada publicación (ver _updatedByConBuild)
+// para que, si vuelve a pasar que un dispositivo pisa Sheets, el aviso
+// de conflicto muestre con qué build publicó — así se puede confirmar
+// directamente si ese dispositivo todavía corre código viejo en vez de
+// tener que asumirlo.
+//
+// TAMBIÉN es lo único que usa _verificarVersionNueva() (más abajo) para
+// avisarle a una pestaña vieja "hay una versión más nueva, recargá" —
+// quedó sin tocar desde 2026-10-07 pese a meses de deploys reales (cada
+// uno solo bumpeaba CACHE_VER en sw.js, que fuerza el refresco de caché
+// pero no dispara ningún aviso visible), así que ese aviso dejó de
+// dispararse en silencio y un dispositivo con una pestaña vieja abierta
+// podía mostrar datos inconsistentes (ej. "inflación acumulada" distinta
+// entre dispositivos, por INFL.mensual desactualizado) sin ninguna señal
+// de que el problema era justamente ese. Por eso, de acá en más, CADA
+// deploy a main bumpea este valor junto con CACHE_VER de sw.js (mismo
+// commit de bump) — no solo los cambios al código de sync.
+const SYNC_BUILD = '2026-12-16.1';
 function _updatedByConBuild() {
   return (_sesionUsuarioActivo() || _cloudUser || 'cargador') + ' [build ' + SYNC_BUILD + ']';
 }
