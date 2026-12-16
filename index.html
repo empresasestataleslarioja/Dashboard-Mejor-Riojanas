@@ -12993,6 +12993,7 @@ function _guardarPerfilEmpresa(empresa, mappings) {
   if (!DATA.flujos_config.perfiles) DATA.flujos_config.perfiles = {};
   const key = _empKeyPerfil(empresa);
   DATA.flujos_config.perfiles[key] = { empresa: empresa, rowMappings: mappings, updatedAt: nowAR() };
+  _marcarFlujosConfigSucio('perfiles', key);
   saveDataToLocalCache();
   try { marcarPendienteGuardar(['flujos']); } catch(e) {}
 }
@@ -16392,6 +16393,22 @@ function _historicoCoberturaLaboralFlujo(fA) {
 // separado — formato nuevo: { [empresa]: { ventas_gastos:[...], ing_costo_laboral:[...] } }.
 // Si lo guardado es un array plano (formato viejo, de antes de agregar el
 // segundo indicador), se trata como ventas_gastos para no perder lo ya cargado.
+// Marca qué empresa, dentro de qué clave de DATA.flujos_config, tiene un
+// cambio local sin publicar — usado por applyCloudData para fusionar SOLO
+// esa empresa (no la sección entera) cuando hay algo de 'flujos' pendiente.
+// Sin este detalle por empresa, "hay algo de flujos pendiente" (aunque sea
+// de OTRA empresa) hacía que el dispositivo conservara su copia LOCAL
+// completa de vínculos/histórico — incluida una copia vieja de una
+// empresa que el dispositivo ni editó, pisando lo que otro dispositivo
+// hubiera publicado después para esa misma empresa. Reportado real: dos
+// dispositivos mostraban histórico de cobertura distinto para la misma
+// empresa ("Alfa").
+function _marcarFlujosConfigSucio(clave, empresaKey) {
+  if (!empresaKey) return;
+  if (!window._flujosConfigDirty) window._flujosConfigDirty = {};
+  if (!window._flujosConfigDirty[clave]) window._flujosConfigDirty[clave] = new Set();
+  window._flujosConfigDirty[clave].add(empresaKey);
+}
 // Vivía SOLO en localStorage — nunca viajaba a Sheets ni con "↑ Publicar"
 // ni con el auto-sync, así que una carga manual de histórico de cobertura
 // en un dispositivo nunca aparecía en otro (mismo bug ya corregido para
@@ -16481,6 +16498,7 @@ function _setHistCoberturaManual(empresaCanonica, lista, tipo) {
   entry[tipo] = lista;
   if (entry.ventas_gastos.length || entry.ing_costo_laboral.length) map[empresaCanonica] = entry;
   else delete map[empresaCanonica];
+  _marcarFlujosConfigSucio('historico_cobertura_manual', empresaCanonica);
   try { saveDataToLocalCache(); } catch(e) {}
   try { marcarPendienteGuardar(['flujos']); } catch(e) {}
 }
@@ -18272,6 +18290,7 @@ function _guardarMapeoFlujoLS(empresa, cA, cB, keysA, keysB) {
   });
   arr.push({ keysA: fusionKeysA, keysB: fusionKeysB });
   all[empresa][k] = arr;
+  _marcarFlujosConfigSucio('vinculos_manuales', empresa);
   _saveMapeosFlujoLS(all);
 }
 function _mapeoExpandirGrupo(idx) {
@@ -18287,11 +18306,13 @@ function _borrarMapeoFlujoLS(empresa, cA, cB, idx) {
   const k = cA + '|' + cB;
   if (!all[empresa]?.[k]) return;
   all[empresa][k].splice(idx, 1);
+  _marcarFlujosConfigSucio('vinculos_manuales', empresa);
   _saveMapeosFlujoLS(all);
 }
 function _borrarTodosMapeosFlujoLS(empresa, cA, cB) {
   const all = _loadMapeosFlujo();
   if (all[empresa]) delete all[empresa][cA + '|' + cB];
+  _marcarFlujosConfigSucio('vinculos_manuales', empresa);
   _saveMapeosFlujoLS(all);
 }
 
@@ -18346,6 +18367,7 @@ function _rechazarAutoFlujo(empresa, cA, cB, keyA, keyB) {
   const set = new Set(all[empresa][k] || []);
   set.add(keyA + '||' + keyB);
   all[empresa][k] = [...set];
+  _marcarFlujosConfigSucio('vinculos_rechazados', empresa);
   _saveAutoRechazadosLS(all);
 }
 // Llamado desde el botón "✕" junto al vínculo automático de una fila — re-
@@ -51180,22 +51202,31 @@ function applyCloudData(cloud, opts) {
 
   // Restaurar flujos_config desde Sheets — guarda perfiles de mapeo del
   // wizard y los vínculos manuales/rechazados de "Comparar flujos"
-  // (DATA.flujos_config.perfiles/vinculos_manuales/vinculos_rechazados).
-  // Protección multi-dispositivo (mismo criterio "local prevalece para lo
-  // no publicado" que ya usan fact/resultado más arriba): antes esto
-  // SIEMPRE pisaba DATA.flujos_config entero con lo que ya hubiera en
-  // Sheets, sin mirar si había un cambio local sin publicar todavía — el
-  // auto-sync periódico (cada 2 minutos) o el "bajar y fusionar" antes de
-  // reintentar una publicación en conflicto podían borrar de la memoria
-  // un vínculo recién definido en ESTE dispositivo (o un perfil recién
-  // guardado) ANTES de que llegara a publicarse, incluso sin que el
-  // usuario tocara nada más — reportado como inestabilidad en la
-  // vinculación de conceptos entre dispositivos. Ahora, si hay algo de
-  // 'flujos' pendiente de publicar, se fusiona por empresa/clave (no se
-  // pisa la sección entera): lo local pendiente prevalece para las
-  // empresas que tocó, y lo que haya en Sheets para el resto — así
-  // tampoco se pierde un vínculo que OTRO dispositivo haya agregado
-  // mientras tanto para una empresa distinta.
+  // (DATA.flujos_config.perfiles/vinculos_manuales/vinculos_rechazados/
+  // historico_cobertura_manual). Protección multi-dispositivo (mismo
+  // criterio "local prevalece para lo no publicado" que ya usan fact/
+  // resultado más arriba): antes esto SIEMPRE pisaba DATA.flujos_config
+  // entero con lo que ya hubiera en Sheets, sin mirar si había un cambio
+  // local sin publicar todavía — el auto-sync periódico (cada 2 minutos)
+  // o el "bajar y fusionar" antes de reintentar una publicación en
+  // conflicto podían borrar de la memoria un vínculo recién definido en
+  // ESTE dispositivo ANTES de que llegara a publicarse — reportado como
+  // inestabilidad entre dispositivos.
+  //
+  // Primer fix (por clave entera) tenía un bug real: con 'flujos'
+  // pendiente por CUALQUIER motivo (incluso de OTRA empresa), conservaba
+  // la sección completa tal cual estaba en memoria en ESTE dispositivo —
+  // incluida su copia vieja de una empresa que ni editó, pisando lo que
+  // OTRO dispositivo hubiera publicado después para esa misma empresa.
+  // Reportado real: dos dispositivos mostrando histórico de cobertura
+  // distinto para la misma empresa ("Alfa"). Ahora se fusiona por
+  // EMPRESA dentro de cada clave (perfiles/vinculos_manuales/
+  // vinculos_rechazados/historico_cobertura_manual, todas mapas
+  // empresa→datos) usando _flujosConfigDirty (ver _marcarFlujosConfigSucio,
+  // seteado en cada guardado real) — solo la empresa efectivamente tocada
+  // localmente sin publicar prevalece; el resto adopta Sheets tal cual,
+  // sea cual sea el motivo de que 'flujos' esté pendiente.
+  const _FLUJOS_CONFIG_CLAVES_POR_EMPRESA = new Set(['perfiles', 'vinculos_manuales', 'vinculos_rechazados', 'historico_cobertura_manual']);
   if (Array.isArray(cloud.flujos_config) && cloud.flujos_config.length) {
     const _flujosConfigPrevio = _seccionPendiente('flujos') ? DATA.flujos_config : null;
     DATA.flujos_config = {};
@@ -51207,7 +51238,16 @@ function applyCloudData(cloud, opts) {
       Object.keys(_flujosConfigPrevio).forEach(clave => {
         const prevObj = _flujosConfigPrevio[clave];
         if (!prevObj || typeof prevObj !== 'object') return;
-        DATA.flujos_config[clave] = { ...(DATA.flujos_config[clave] || {}), ...prevObj };
+        if (_FLUJOS_CONFIG_CLAVES_POR_EMPRESA.has(clave)) {
+          const dirtySet = (window._flujosConfigDirty && window._flujosConfigDirty[clave]) || null;
+          const nuevoObj = { ...(DATA.flujos_config[clave] || {}) };
+          if (dirtySet) dirtySet.forEach(k => { if (Object.prototype.hasOwnProperty.call(prevObj, k)) nuevoObj[k] = prevObj[k]; });
+          DATA.flujos_config[clave] = nuevoObj;
+        } else {
+          // Clave desconocida (sin tracking fino propio) — resguardo
+          // conservador: mismo criterio "todo lo local gana" de antes.
+          DATA.flujos_config[clave] = { ...(DATA.flujos_config[clave] || {}), ...prevObj };
+        }
       });
     }
   }
@@ -52894,6 +52934,14 @@ function marcarPendienteGuardar(secciones) {
 // Con sección/array: solo esa sección se da por publicada (usado por las
 // publicaciones parciales de un solo módulo).
 function limpiarPendienteGuardar(secciones) {
+  // Se acaba de publicar 'flujos' (o todo) — lo que se envió en ESE publish
+  // ya incluye cualquier empresa marcada sucia en _flujosConfigDirty (ver
+  // _marcarFlujosConfigSucio/applyCloudData), así que deja de hacer falta
+  // protegerla en el próximo sync: se limpia acá para no seguir forzando
+  // el valor local de una empresa que ya viajó a Sheets.
+  if (secciones == null || secciones === 'flujos' || (Array.isArray(secciones) && secciones.includes('flujos'))) {
+    window._flujosConfigDirty = {};
+  }
   if (secciones == null) { _seccionesPendientes.clear(); _persistirSeccionesPendientes(); return; }
   const lista = Array.isArray(secciones) ? secciones : [secciones];
   lista.forEach(function(s) { _seccionesPendientes.delete(s); });
