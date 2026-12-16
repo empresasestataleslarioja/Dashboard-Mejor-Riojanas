@@ -49561,10 +49561,31 @@ async function syncSoloBalances() {
   } catch(e) { if (ind) { ind.textContent = '✗ Error: ' + e.message; ind.style.color = 'var(--neg)'; } }
 }
 
+// flujos_config (perfiles del wizard de mapeo, vínculos manuales/
+// rechazados, histórico de cobertura manual) se reemplaza ENTERO en cada
+// publicación — a diferencia de fact/mensual/balances/etc., no tiene
+// guardia de "sección vacía" ni upsert del lado del servidor (ver
+// escribirHoja en el bridge). Si este dispositivo nunca llegó a bajar
+// alguna clave que SÍ está en Sheets (publicada por otro dispositivo, o
+// por este mismo en otro momento), publicar ahora la borraría sin que
+// nadie lo pidiera — reportado como pérdida real de histórico de
+// cobertura cargado a mano. _resolverConflictoAntesDePublicar solo baja y
+// fusiona cuando detecta un conflicto de "savedAt" (algo publicado
+// DESPUÉS de la última bajada de este dispositivo); eso no cubre el caso
+// de una clave que este dispositivo simplemente nunca tuvo. Por eso acá
+// se baja y fusiona SIEMPRE, sin condicionarlo a un conflicto — reusa
+// syncFromCloud(true)/applyCloudData, que ya fusiona por clave en vez de
+// pisar toda la sección si hay algo de 'flujos' pendiente (ver su
+// comentario), y si no hay nada pendiente simplemente adopta Sheets tal
+// cual, sin riesgo.
+async function _refrescarFlujosConfigAntesDePublicar() {
+  try { await syncFromCloud(true); } catch(e) { console.warn('[Sync] No se pudo refrescar flujos_config antes de publicar:', e); }
+}
 async function syncSoloFlujos() {
   if (isReadonlyUser()) { alert('Usuario de solo lectura.'); return; }
   if (!_cloudUrl) { alert('Configurá la URL de Sheets primero.'); return; }
   if (!(await _resolverConflictoAntesDePublicar(false))) return;
+  await _refrescarFlujosConfigAntesDePublicar();
   const payload = buildCloudPayload();
   const ind = document.getElementById('save-indicator');
   if (ind) { ind.textContent = '⏳ Publicando flujos…'; ind.style.color = '#47e8ff'; }
@@ -50280,6 +50301,7 @@ async function syncToCloud(nota) {
 
   const esAuto = nota === 'Auto-sync';
   if (!(await _resolverConflictoAntesDePublicar(esAuto))) return;
+  await _refrescarFlujosConfigAntesDePublicar();
 
   const btn = document.getElementById('btn-sync-write');
   if (btn) { btn.disabled = true; btn.textContent = '⏳'; }
