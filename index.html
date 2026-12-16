@@ -16392,9 +16392,25 @@ function _historicoCoberturaLaboralFlujo(fA) {
 // separado — formato nuevo: { [empresa]: { ventas_gastos:[...], ing_costo_laboral:[...] } }.
 // Si lo guardado es un array plano (formato viejo, de antes de agregar el
 // segundo indicador), se trata como ventas_gastos para no perder lo ya cargado.
+// Vivía SOLO en localStorage — nunca viajaba a Sheets ni con "↑ Publicar"
+// ni con el auto-sync, así que una carga manual de histórico de cobertura
+// en un dispositivo nunca aparecía en otro (mismo bug ya corregido para
+// los vínculos de "Comparar flujos" — ver _loadMapeosFlujo). Ahora vive en
+// DATA.flujos_config.historico_cobertura_manual, mismo mecanismo que
+// .perfiles/.vinculos_manuales: se publica/restaura automáticamente
+// (buildCloudPayload/applyCloudData ya recorren DATA.flujos_config de
+// forma genérica por clave, protección contra sync concurrente incluida).
+// _getHistCoberturaManualMap migra una sola vez lo que ya hubiera en el
+// localStorage viejo de este dispositivo, para no perder cargas previas.
 const _LS_HIST_COBERTURA = 'lr_historico_cobertura_manual_v1';
 function _getHistCoberturaManualMap() {
-  try { return JSON.parse(localStorage.getItem(_LS_HIST_COBERTURA) || '{}'); } catch(e) { return {}; }
+  if (!DATA.flujos_config) DATA.flujos_config = {};
+  if (!DATA.flujos_config.historico_cobertura_manual) {
+    let migrado = {};
+    try { migrado = JSON.parse(localStorage.getItem(_LS_HIST_COBERTURA) || '{}'); } catch(e) {}
+    DATA.flujos_config.historico_cobertura_manual = migrado;
+  }
+  return DATA.flujos_config.historico_cobertura_manual;
 }
 function _normalizarEntradaHistCobertura(entry) {
   if (Array.isArray(entry)) return { ventas_gastos: entry, ing_costo_laboral: [] };
@@ -16430,7 +16446,7 @@ function _getHistCoberturaManual(empresaCanonica, tipo) {
   lista.forEach(r => { if (!r.id) { r.id = _hcNuevoId(); huboMigracion = true; } });
   if (huboMigracion) {
     map[empresaCanonica] = entry;
-    try { localStorage.setItem(_LS_HIST_COBERTURA, JSON.stringify(map)); } catch(e) {}
+    try { saveDataToLocalCache(); marcarPendienteGuardar(['flujos']); } catch(e) {}
   }
   return lista.map(r => ({ ...r, manual: true }));
 }
@@ -16441,7 +16457,8 @@ function _setHistCoberturaManual(empresaCanonica, lista, tipo) {
   entry[tipo] = lista;
   if (entry.ventas_gastos.length || entry.ing_costo_laboral.length) map[empresaCanonica] = entry;
   else delete map[empresaCanonica];
-  localStorage.setItem(_LS_HIST_COBERTURA, JSON.stringify(map));
+  try { saveDataToLocalCache(); } catch(e) {}
+  try { marcarPendienteGuardar(['flujos']); } catch(e) {}
 }
 
 // Histórico combinado (flujos cargados + carga manual) para el cuadro
