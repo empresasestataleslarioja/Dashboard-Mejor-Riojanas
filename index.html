@@ -16250,10 +16250,24 @@ function _flujoLaboral(f) {
 }
 
 // Egreso total consistente con la tabla: excluye impCredDeb/gastos bancarios (va al pie)
-function _flujoEgrDetTotal(f) {
+// `forzarIncluir` (opcional, Set de keys): en "Comparar flujos", un rubro
+// vinculado a mano (ver _mapeos/_guardarMapeoFlujoLS) puede estar marcado
+// esTotal:true en el Excel de origen (ej. un saldo/balance arrastrado del
+// período anterior, que el parser clasifica como fila de totalizador) y
+// aun así el usuario lo vinculó explícitamente como un concepto real a
+// comparar — la fila de detalle SÍ lo suma (el merge de vínculos nunca
+// filtra por esTotal, ver _mapeos.forEach más abajo en buildComparacionFlujos),
+// pero esta función lo excluía igual, así que "TOTAL INGRESOS"/"TOTAL
+// EGRESOS" (y todo lo que depende de ingA/ingB/egrADet/egrBDet —
+// SUBTOTAL, RESULTADO NETO, KPIs) daba un número distinto al de la suma
+// de filas que el usuario ve en pantalla. Reportado como "difiere el
+// panel activo y la vista previa" para un caso con un vínculo así. Las
+// claves en `forzarIncluir` se suman igual aunque esTotal sea true; el
+// resto de las filas no vinculadas mantienen el criterio de siempre.
+function _flujoEgrDetTotal(f, forzarIncluir) {
   if (!f) return null;
   const rows = (f.rubros||[]).filter(r =>
-    r.tipo === 'egreso' && !r.esTotal && !_esImpCredDeb(r.label) && r.actual != null
+    r.tipo === 'egreso' && (!r.esTotal || forzarIncluir?.has(r.key)) && !_esImpCredDeb(r.label) && r.actual != null
   );
   if (!rows.length) return _flujoEgrTotal(f);
   const suma = rows.reduce((s, r) => s + Math.abs(r.actual ?? 0), 0);
@@ -16264,10 +16278,10 @@ function _flujoEgrDetTotal(f) {
 // (lo mismo que suma "TOTAL INGRESOS" en la tabla), en vez del "TOTAL
 // INGRESOS" que declara el Excel de origen — que puede no coincidir si el
 // archivo clasificó algún rubro (ej. una asistencia financiera estatal) en
-// la sección equivocada.
-function _flujoIngDetTotal(f) {
+// la sección equivocada. `forzarIncluir`: ver comentario en _flujoEgrDetTotal.
+function _flujoIngDetTotal(f, forzarIncluir) {
   if (!f) return null;
-  const rows = (f.rubros||[]).filter(r => r.tipo === 'ingreso' && !r.esTotal && r.actual != null);
+  const rows = (f.rubros||[]).filter(r => r.tipo === 'ingreso' && (!r.esTotal || forzarIncluir?.has(r.key)) && r.actual != null);
   if (!rows.length) return _flujoIngTotal(f);
   return rows.reduce((s, r) => s + (r.actual ?? 0), 0);
 }
@@ -18868,14 +18882,25 @@ function buildComparacionFlujos() {
   // hacia arriba mostrado en esta pantalla ($463.278.852,99) no
   // coincidiera con el de la vista individual del mismo flujo, que sí
   // suma el detalle mes a mes ($436.639.846,75 — el correcto).
-  const ingA = _flujoIngDetTotal(fA) ?? _flujoIngTotal(fA);
-  const ingB = _flujoIngDetTotal(fB) ?? _flujoIngTotal(fB);
+  // Rubros vinculados a mano (ver _mapeos arriba): el merge de vínculos los
+  // suma siempre, sin filtrar por esTotal (ver _mapeos.forEach más arriba)
+  // — si alguno quedó marcado esTotal:true en el Excel de origen (ej. un
+  // saldo arrastrado del período anterior), _flujoIngDetTotal/_flujoEgrDetTotal
+  // lo excluían igual, así que TOTAL INGRESOS/EGRESOS (y todo lo que
+  // depende de ingA/ingB/egrADet/egrBDet) daba un número distinto al de
+  // la suma de filas de detalle que el usuario ve en pantalla. Se les pasa
+  // estas keys para que las sumen igual que el merge — ver comentario
+  // completo en _flujoEgrDetTotal.
+  const _forzarKeysA = new Set(_mapeos.flatMap(g => g.keysA));
+  const _forzarKeysB = new Set(_mapeos.flatMap(g => g.keysB));
+  const ingA = _flujoIngDetTotal(fA, _forzarKeysA) ?? _flujoIngTotal(fA);
+  const ingB = _flujoIngDetTotal(fB, _forzarKeysB) ?? _flujoIngTotal(fB);
   const ingAOp = _flujoIngOperativo(fA);
   const ingBOp = _flujoIngOperativo(fB);
   const egrA = _flujoEgrTotal(fA);     // total bruto (para _calcResultadoNeto)
   const egrB = _flujoEgrTotal(fB);
-  const egrADet = _flujoEgrDetTotal(fA); // sin impCredDeb (para display y ratios)
-  const egrBDet = _flujoEgrDetTotal(fB);
+  const egrADet = _flujoEgrDetTotal(fA, _forzarKeysA); // sin impCredDeb (para display y ratios)
+  const egrBDet = _flujoEgrDetTotal(fB, _forzarKeysB);
   const covA = (ingAOp && egrADet) ? ingAOp / Math.abs(egrADet) * 100 : null;
   const covB = (ingBOp && egrBDet) ? ingBOp / Math.abs(egrBDet) * 100 : null;
   const labA = _flujoLaboral(fA);
@@ -21029,14 +21054,20 @@ async function generarInformeFlujo() {
     // _flujoIngDetTotal (suma del detalle), no _flujoIngTotal (que prioriza
     // la fila "TOTAL INGRESOS" declarada en el Excel, que puede no
     // coincidir si se reclasificó algún rubro después) — mismo fix ya
-    // aplicado en la comparación en pantalla.
-    const ingA = _c ? _c.ingA : (_flujoIngDetTotal(fA) ?? _flujoIngTotal(fA));
-    const ingB = _c ? _c.ingB : (_flujoIngDetTotal(fB) ?? _flujoIngTotal(fB));
+    // aplicado en la comparación en pantalla. Sin _c (comparación no
+    // corrida en pantalla para este mismo par), se recalculan acá los
+    // rubros vinculados a mano para pasarlos igual — ver comentario
+    // completo en _flujoEgrDetTotal.
+    const _mapeosInf = _c ? null : _getMapeosFlujo(fA.empresa, claveA, claveB);
+    const _forzarKeysAInf = _c ? null : new Set((_mapeosInf||[]).flatMap(g => g.keysA));
+    const _forzarKeysBInf = _c ? null : new Set((_mapeosInf||[]).flatMap(g => g.keysB));
+    const ingA = _c ? _c.ingA : (_flujoIngDetTotal(fA, _forzarKeysAInf) ?? _flujoIngTotal(fA));
+    const ingB = _c ? _c.ingB : (_flujoIngDetTotal(fB, _forzarKeysBInf) ?? _flujoIngTotal(fB));
     const ingAOp = _c ? _c.ingAOp : _flujoIngOperativo(fA);
     const ingBOp = _c ? _c.ingBOp : _flujoIngOperativo(fB);
     const varIng = (ingA!=null&&ingB&&ingB!==0) ? (Math.abs(ingA)-Math.abs(ingB))/Math.abs(ingB)*100 : null;
-    const egrA = _c ? _c.egrADet : _flujoEgrDetTotal(fA);
-    const egrB = _c ? _c.egrBDet : _flujoEgrDetTotal(fB);
+    const egrA = _c ? _c.egrADet : _flujoEgrDetTotal(fA, _forzarKeysAInf);
+    const egrB = _c ? _c.egrBDet : _flujoEgrDetTotal(fB, _forzarKeysBInf);
     const varEgr = (egrA!=null&&egrB&&egrB!==0) ? (Math.abs(egrA)-Math.abs(egrB))/Math.abs(egrB)*100 : null;
     const covA = _c ? _c.covA : ((ingAOp&&egrA) ? ingAOp/Math.abs(egrA)*100 : null);
     const covB = _c ? _c.covB : ((ingBOp&&egrB) ? ingBOp/Math.abs(egrB)*100 : null);
