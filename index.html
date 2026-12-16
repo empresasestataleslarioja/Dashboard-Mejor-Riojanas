@@ -16403,20 +16403,34 @@ function _historicoCoberturaLaboralFlujo(fA) {
 // _getHistCoberturaManualMap migra una sola vez lo que ya hubiera en el
 // localStorage viejo de este dispositivo, para no perder cargas previas.
 const _LS_HIST_COBERTURA = 'lr_historico_cobertura_manual_v1';
+// Migración intentada una sola vez por carga de página (NO atada a si
+// DATA.flujos_config.historico_cobertura_manual está vacío): un sync de
+// Sheets corrido ANTES de la primera migración (ej. el auto-sync inicial,
+// o un "bajar y fusionar" de un conflicto) deja ese campo en {} aunque el
+// localStorage viejo todavía tenga datos reales sin publicar — con el
+// chequeo anterior (solo migrar si está vacío/ausente), un {} legítimo
+// (nada para migrar) y un {} dejado por un sync sin ese dato eran
+// indistinguibles, así que la migración real nunca se reintentaba.
+// Reportado real: el dato seguía intacto en localStorage pero el panel
+// "📈 Histórico cobertura" lo mostraba vacío. Ahora se FUSIONA (nunca
+// pisa) lo que haya en el localStorage viejo con lo que ya esté en
+// memoria, una vez por sesión, sin importar ese estado previo.
+let _histCoberturaMigracionHecha = false;
 function _getHistCoberturaManualMap() {
   if (!DATA.flujos_config) DATA.flujos_config = {};
-  if (!DATA.flujos_config.historico_cobertura_manual) {
+  if (!DATA.flujos_config.historico_cobertura_manual) DATA.flujos_config.historico_cobertura_manual = {};
+  if (!_histCoberturaMigracionHecha) {
+    _histCoberturaMigracionHecha = true;
     let migrado = {};
     try { migrado = JSON.parse(localStorage.getItem(_LS_HIST_COBERTURA) || '{}'); } catch(e) {}
-    DATA.flujos_config.historico_cobertura_manual = migrado;
-    // La migración solo trae los datos a memoria — sin esto, quedaban
-    // viéndose bien en ESTE dispositivo (el que ya los tenía cargados
-    // antes del fix) pero nunca se publicaban solos a Sheets, a menos que
-    // el usuario después editara algo más. Reportado como "no se
-    // visualiza en otros dispositivos como en el mío, como usuario de
-    // carga de esa información" — se marca pendiente acá mismo para que
-    // el próximo auto-sync o "↑ Publicar" ya la suba.
-    if (Object.keys(migrado).length) {
+    const faltantes = Object.keys(migrado).filter(emp => !DATA.flujos_config.historico_cobertura_manual[emp]);
+    if (faltantes.length) {
+      faltantes.forEach(emp => { DATA.flujos_config.historico_cobertura_manual[emp] = migrado[emp]; });
+      // La migración solo trae los datos a memoria — sin esto, quedaban
+      // viéndose bien en ESTE dispositivo (el que ya los tenía cargados
+      // antes del fix) pero nunca se publicaban solos a Sheets, a menos
+      // que el usuario después editara algo más. Se marca pendiente acá
+      // mismo para que el próximo auto-sync o "↑ Publicar" ya la suba.
       try { saveDataToLocalCache(); marcarPendienteGuardar(['flujos']); } catch(e) {}
     }
   }
@@ -18197,18 +18211,28 @@ var _mapeoState = { selA: new Set(), selB: new Set(), empresa: null, claveA: nul
 // _guardarPerfilEmpresa/applyCloudData) — _loadMapeosFlujo migra una sola
 // vez lo que ya hubiera en el localStorage viejo de este dispositivo, para
 // no perder vínculos ya definidos antes de este fix.
+// Migración intentada una sola vez por carga de página, no atada a si
+// DATA.flujos_config.vinculos_manuales está vacío — ver comentario
+// completo (mismo bug, mismo fix) en _getHistCoberturaManualMap: un sync
+// corrido ANTES de la primera migración deja ese campo en {} aunque el
+// localStorage viejo todavía tenga vínculos reales sin publicar, y un {}
+// legítimo era indistinguible de ese caso. Ahora se FUSIONA (nunca pisa).
+let _vinculosMigracionHecha = false;
 function _loadMapeosFlujo() {
   if (!DATA.flujos_config) DATA.flujos_config = {};
-  if (!DATA.flujos_config.vinculos_manuales) {
+  if (!DATA.flujos_config.vinculos_manuales) DATA.flujos_config.vinculos_manuales = {};
+  if (!_vinculosMigracionHecha) {
+    _vinculosMigracionHecha = true;
     let migrado = {};
     try { migrado = JSON.parse(localStorage.getItem('lr_flujos_mapeos_v1') || '{}'); } catch(e) {}
-    DATA.flujos_config.vinculos_manuales = migrado;
-    // La migración solo trae los datos a memoria — sin esto, un vínculo ya
-    // definido antes de este fix se seguía viendo bien en ESTE dispositivo
-    // pero nunca se publicaba solo a Sheets (reportado como "no se
-    // visualiza en otros dispositivos como en el mío"). Se marca pendiente
-    // acá mismo para que el próximo auto-sync o "↑ Publicar" ya lo suba.
-    if (Object.keys(migrado).length) {
+    const faltantes = Object.keys(migrado).filter(emp => !DATA.flujos_config.vinculos_manuales[emp]);
+    if (faltantes.length) {
+      faltantes.forEach(emp => { DATA.flujos_config.vinculos_manuales[emp] = migrado[emp]; });
+      // La migración solo trae los datos a memoria — sin esto, un vínculo ya
+      // definido antes de este fix se seguía viendo bien en ESTE dispositivo
+      // pero nunca se publicaba solo a Sheets (reportado como "no se
+      // visualiza en otros dispositivos como en el mío"). Se marca pendiente
+      // acá mismo para que el próximo auto-sync o "↑ Publicar" ya lo suba.
       try { saveDataToLocalCache(); marcarPendienteGuardar(['flujos']); } catch(e) {}
     }
   }
@@ -18287,15 +18311,19 @@ function _borrarTodosMapeosFlujoLS(empresa, cA, cB) {
 // Mismo fix que _loadMapeosFlujo/_saveMapeosFlujoLS arriba (ver su
 // comentario): antes vivían solo en localStorage y nunca sincronizaban
 // entre dispositivos. Ahora en DATA.flujos_config.vinculos_rechazados.
+// Mismo fix de migración "una vez por sesión, fusiona en vez de pisar"
+// que _loadMapeosFlujo/_getHistCoberturaManualMap (ver su comentario).
+let _rechazadosMigracionHecha = false;
 function _loadAutoRechazados() {
   if (!DATA.flujos_config) DATA.flujos_config = {};
-  if (!DATA.flujos_config.vinculos_rechazados) {
+  if (!DATA.flujos_config.vinculos_rechazados) DATA.flujos_config.vinculos_rechazados = {};
+  if (!_rechazadosMigracionHecha) {
+    _rechazadosMigracionHecha = true;
     let migrado = {};
     try { migrado = JSON.parse(localStorage.getItem('lr_flujos_auto_rechazados_v1') || '{}'); } catch(e) {}
-    DATA.flujos_config.vinculos_rechazados = migrado;
-    // Mismo fix de migración que _loadMapeosFlujo — sin esto, el rechazo
-    // nunca se publicaba solo (ver su comentario).
-    if (Object.keys(migrado).length) {
+    const faltantes = Object.keys(migrado).filter(emp => !DATA.flujos_config.vinculos_rechazados[emp]);
+    if (faltantes.length) {
+      faltantes.forEach(emp => { DATA.flujos_config.vinculos_rechazados[emp] = migrado[emp]; });
       try { saveDataToLocalCache(); marcarPendienteGuardar(['flujos']); } catch(e) {}
     }
   }
