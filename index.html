@@ -21055,6 +21055,15 @@ async function generarInformeFlujo() {
     const ingBRaw = fB ? (_flujoIngDetTotal(fB) ?? _flujoIngTotal(fB)) : null;
     const egrARaw = _flujoEgrDetTotal(fA);
     const egrBRaw = fB ? _flujoEgrDetTotal(fB) : null;
+    // Empresa sin ingresos por ventas en NINGUNO de los dos períodos (no
+    // un caso de "bajó a casi nada" ni de datos faltantes de un solo
+    // período) — pedido explícito: en vez de la oración con
+    // "[COMPLETAR VARIACIÓN]" y $0,00/mes por todos lados (sin sentido
+    // para una empresa que directamente no vende), reemplazar todo el
+    // párrafo de "ANÁLISIS DE INGRESOS" por una aclaración y omitir el
+    // detalle por rubro (ver más abajo, _reemplazoParrafo de VAR_INGRESOS
+    // y listaVarIngresosXml).
+    const _sinIngresos = !ingARaw && !ingBRaw;
     // "Promedio mensual" activo: window._compActiva ya normalizó los
     // montos de este comparativo porque los dos períodos tienen distinta
     // cantidad de meses informados (_mismaLongitud en buildComparacionFlujos)
@@ -21151,7 +21160,10 @@ async function generarInformeFlujo() {
       ).join('');
     };
     const listaVarEgresosXml = _bulletsXml(_listaRubros('egreso'));
-    const listaVarIngresosXml = _bulletsXml(_listaRubros('ingreso'));
+    // Sin ingresos: omitir el bullet (no hay nada que detallar, y el
+    // texto genérico "sin datos suficientes" quedaría redundante con la
+    // aclaración que ya lo explica en el párrafo de arriba).
+    const listaVarIngresosXml = _sinIngresos ? '' : _bulletsXml(_listaRubros('ingreso'));
 
     const hoy = new Date();
     const meses = ['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO',
@@ -21337,6 +21349,16 @@ async function generarInformeFlujo() {
     };
     nuevoXml = _reemplazoParrafo(nuevoXml, '\\{\\{LISTA_VAR_EGRESOS\\}\\}', listaVarEgresosXml);
     nuevoXml = _reemplazoParrafo(nuevoXml, '\\{\\{LISTA_VAR_INGRESOS\\}\\}', listaVarIngresosXml);
+    // Sin ingresos en ningún período: reemplazar TODO el párrafo que trae
+    // {{VAR_INGRESOS}}/{{COMPARE_INGRESOS}} (una sola oración, pedido
+    // explícito) — si no, el loop genérico de abajo dejaría igual el
+    // "[COMPLETAR VARIACIÓN]"/"$0,00/mes" sin sentido para una empresa
+    // que directamente no factura ventas.
+    if (_sinIngresos) {
+      nuevoXml = _reemplazoParrafo(nuevoXml, '\\{\\{VAR_INGRESOS\\}\\}',
+        '<w:p><w:pPr><w:spacing w:line="360" w:lineRule="auto"/><w:ind w:firstLine="1560"/><w:jc w:val="both"/></w:pPr>' +
+        '<w:r><w:t xml:space="preserve">La presente empresa no cuenta con ingresos por ventas, por lo cual no se realiza el análisis de variaciones por éste concepto.</w:t></w:r></w:p>');
+    }
     // {{COV_VAR_TEXTO}}: reemplaza su párrafo completo por el mismo texto
     // + (si hay histórico combinado — flujos cargados + carga manual) una
     // tabla real de Word "Coeficientes (ventas/gastos)" — pedido
