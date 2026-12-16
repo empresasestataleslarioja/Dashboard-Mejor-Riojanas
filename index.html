@@ -51057,13 +51057,38 @@ function applyCloudData(cloud, opts) {
   }
   if (typeof _derivarInventariosDesdeEstructuraEspBalances === 'function') _derivarInventariosDesdeEstructuraEspBalances();
 
-  // Restaurar flujos_config desde Sheets
+  // Restaurar flujos_config desde Sheets — guarda perfiles de mapeo del
+  // wizard y los vínculos manuales/rechazados de "Comparar flujos"
+  // (DATA.flujos_config.perfiles/vinculos_manuales/vinculos_rechazados).
+  // Protección multi-dispositivo (mismo criterio "local prevalece para lo
+  // no publicado" que ya usan fact/resultado más arriba): antes esto
+  // SIEMPRE pisaba DATA.flujos_config entero con lo que ya hubiera en
+  // Sheets, sin mirar si había un cambio local sin publicar todavía — el
+  // auto-sync periódico (cada 2 minutos) o el "bajar y fusionar" antes de
+  // reintentar una publicación en conflicto podían borrar de la memoria
+  // un vínculo recién definido en ESTE dispositivo (o un perfil recién
+  // guardado) ANTES de que llegara a publicarse, incluso sin que el
+  // usuario tocara nada más — reportado como inestabilidad en la
+  // vinculación de conceptos entre dispositivos. Ahora, si hay algo de
+  // 'flujos' pendiente de publicar, se fusiona por empresa/clave (no se
+  // pisa la sección entera): lo local pendiente prevalece para las
+  // empresas que tocó, y lo que haya en Sheets para el resto — así
+  // tampoco se pierde un vínculo que OTRO dispositivo haya agregado
+  // mientras tanto para una empresa distinta.
   if (Array.isArray(cloud.flujos_config) && cloud.flujos_config.length) {
+    const _flujosConfigPrevio = _seccionPendiente('flujos') ? DATA.flujos_config : null;
     DATA.flujos_config = {};
     cloud.flujos_config.forEach(r => {
       if (!r.clave) return;
       try { DATA.flujos_config[r.clave] = r.config_json ? JSON.parse(r.config_json) : {}; } catch(e) {}
     });
+    if (_flujosConfigPrevio) {
+      Object.keys(_flujosConfigPrevio).forEach(clave => {
+        const prevObj = _flujosConfigPrevio[clave];
+        if (!prevObj || typeof prevObj !== 'object') return;
+        DATA.flujos_config[clave] = { ...(DATA.flujos_config[clave] || {}), ...prevObj };
+      });
+    }
   }
 
   // Restaurar flujos de fondos desde Sheets — agrega/actualiza, y propaga eliminaciones
