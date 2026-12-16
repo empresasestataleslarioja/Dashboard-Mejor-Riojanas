@@ -16409,6 +16409,16 @@ function _getHistCoberturaManualMap() {
     let migrado = {};
     try { migrado = JSON.parse(localStorage.getItem(_LS_HIST_COBERTURA) || '{}'); } catch(e) {}
     DATA.flujos_config.historico_cobertura_manual = migrado;
+    // La migración solo trae los datos a memoria — sin esto, quedaban
+    // viéndose bien en ESTE dispositivo (el que ya los tenía cargados
+    // antes del fix) pero nunca se publicaban solos a Sheets, a menos que
+    // el usuario después editara algo más. Reportado como "no se
+    // visualiza en otros dispositivos como en el mío, como usuario de
+    // carga de esa información" — se marca pendiente acá mismo para que
+    // el próximo auto-sync o "↑ Publicar" ya la suba.
+    if (Object.keys(migrado).length) {
+      try { saveDataToLocalCache(); marcarPendienteGuardar(['flujos']); } catch(e) {}
+    }
   }
   return DATA.flujos_config.historico_cobertura_manual;
 }
@@ -18193,6 +18203,14 @@ function _loadMapeosFlujo() {
     let migrado = {};
     try { migrado = JSON.parse(localStorage.getItem('lr_flujos_mapeos_v1') || '{}'); } catch(e) {}
     DATA.flujos_config.vinculos_manuales = migrado;
+    // La migración solo trae los datos a memoria — sin esto, un vínculo ya
+    // definido antes de este fix se seguía viendo bien en ESTE dispositivo
+    // pero nunca se publicaba solo a Sheets (reportado como "no se
+    // visualiza en otros dispositivos como en el mío"). Se marca pendiente
+    // acá mismo para que el próximo auto-sync o "↑ Publicar" ya lo suba.
+    if (Object.keys(migrado).length) {
+      try { saveDataToLocalCache(); marcarPendienteGuardar(['flujos']); } catch(e) {}
+    }
   }
   return DATA.flujos_config.vinculos_manuales;
 }
@@ -18275,6 +18293,11 @@ function _loadAutoRechazados() {
     let migrado = {};
     try { migrado = JSON.parse(localStorage.getItem('lr_flujos_auto_rechazados_v1') || '{}'); } catch(e) {}
     DATA.flujos_config.vinculos_rechazados = migrado;
+    // Mismo fix de migración que _loadMapeosFlujo — sin esto, el rechazo
+    // nunca se publicaba solo (ver su comentario).
+    if (Object.keys(migrado).length) {
+      try { saveDataToLocalCache(); marcarPendienteGuardar(['flujos']); } catch(e) {}
+    }
   }
   return DATA.flujos_config.vinculos_rechazados;
 }
