@@ -16442,7 +16442,15 @@ function _getHistCoberturaManualMap() {
     try { migrado = JSON.parse(localStorage.getItem(_LS_HIST_COBERTURA) || '{}'); } catch(e) {}
     const faltantes = Object.keys(migrado).filter(emp => !DATA.flujos_config.historico_cobertura_manual[emp]);
     if (faltantes.length) {
-      faltantes.forEach(emp => { DATA.flujos_config.historico_cobertura_manual[emp] = migrado[emp]; });
+      faltantes.forEach(emp => {
+        DATA.flujos_config.historico_cobertura_manual[emp] = migrado[emp];
+        // Sin esto, la fusión fina por empresa (ver applyCloudData) no
+        // sabía que ESTA empresa venía de una migración sin publicar, y
+        // una sincronización posterior la pisaba igual con lo que hubiera
+        // en Sheets — el dato migrado se veía bien un instante y
+        // desaparecía solo. Reportado real.
+        _marcarFlujosConfigSucio('historico_cobertura_manual', emp);
+      });
       // La migración solo trae los datos a memoria — sin esto, quedaban
       // viéndose bien en ESTE dispositivo (el que ya los tenía cargados
       // antes del fix) pero nunca se publicaban solos a Sheets, a menos
@@ -17086,7 +17094,14 @@ function _getRubrosCfg(f) {
     try { migrado = JSON.parse(localStorage.getItem(_LS_RUBROS_CFG) || '{}'); } catch(e) {}
     const faltantes = Object.keys(migrado).filter(k => !DATA.flujos_config.rubros_cfg[k]);
     if (faltantes.length) {
-      faltantes.forEach(k => { DATA.flujos_config.rubros_cfg[k] = migrado[k]; });
+      faltantes.forEach(k => {
+        DATA.flujos_config.rubros_cfg[k] = migrado[k];
+        // Mismo fix que historico_cobertura_manual (ver su comentario): sin
+        // esto, la fusión fina por flujoKey no sabía que este flujoKey
+        // venía de una migración sin publicar, y una sincronización
+        // posterior lo pisaba igual con lo que hubiera en Sheets.
+        _marcarFlujosConfigSucio('rubros_cfg', k);
+      });
       try { saveDataToLocalCache(); marcarPendienteGuardar(['flujos']); } catch(e) {}
     }
   }
@@ -18266,7 +18281,11 @@ function _loadMapeosFlujo() {
     try { migrado = JSON.parse(localStorage.getItem('lr_flujos_mapeos_v1') || '{}'); } catch(e) {}
     const faltantes = Object.keys(migrado).filter(emp => !DATA.flujos_config.vinculos_manuales[emp]);
     if (faltantes.length) {
-      faltantes.forEach(emp => { DATA.flujos_config.vinculos_manuales[emp] = migrado[emp]; });
+      faltantes.forEach(emp => {
+        DATA.flujos_config.vinculos_manuales[emp] = migrado[emp];
+        // Mismo fix que historico_cobertura_manual (ver su comentario).
+        _marcarFlujosConfigSucio('vinculos_manuales', emp);
+      });
       // La migración solo trae los datos a memoria — sin esto, un vínculo ya
       // definido antes de este fix se seguía viendo bien en ESTE dispositivo
       // pero nunca se publicaba solo a Sheets (reportado como "no se
@@ -18365,7 +18384,11 @@ function _loadAutoRechazados() {
     try { migrado = JSON.parse(localStorage.getItem('lr_flujos_auto_rechazados_v1') || '{}'); } catch(e) {}
     const faltantes = Object.keys(migrado).filter(emp => !DATA.flujos_config.vinculos_rechazados[emp]);
     if (faltantes.length) {
-      faltantes.forEach(emp => { DATA.flujos_config.vinculos_rechazados[emp] = migrado[emp]; });
+      faltantes.forEach(emp => {
+        DATA.flujos_config.vinculos_rechazados[emp] = migrado[emp];
+        // Mismo fix que historico_cobertura_manual (ver su comentario).
+        _marcarFlujosConfigSucio('vinculos_rechazados', emp);
+      });
       try { saveDataToLocalCache(); marcarPendienteGuardar(['flujos']); } catch(e) {}
     }
   }
