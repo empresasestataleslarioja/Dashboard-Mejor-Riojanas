@@ -16344,6 +16344,7 @@ function _esIngExcluido(lbl) {
 
 function _flujoIngOperativoRows(f) {
   if (!f) return [];
+  _repararKeysDuplicadasRubros(f.rubros);
   const cfg = _getRubrosCfg(f)[_flujoKey(f)]?.ingOp || {};
   const _esIngAuto = r => {
     if (r.tipo !== 'ingreso' || r.esTotal || r.actual == null) return false;
@@ -16353,7 +16354,7 @@ function _flujoIngOperativoRows(f) {
   return (f.rubros||[]).filter(r => {
     if (r.esTotal || r.actual == null || /SUBTOTAL|TOTAL/i.test(r.label||'')) return false;
     if (r.tipo !== 'ingreso') return false;
-    const ov = r.label in cfg ? cfg[r.label] : null;
+    const ov = _cfgOverrideLookup(cfg, r);
     return ov !== null ? ov : _esIngAuto(r);
   });
 }
@@ -16610,10 +16611,11 @@ function _esRubroLaboral(lbl) {
 }
 function _flujoLaboralRows(f) {
   if (!f) return [];
+  _repararKeysDuplicadasRubros(f.rubros);
   const cfg = _getRubrosCfg(f)[_flujoKey(f)]?.laboral || {};
   return (f.rubros||[]).filter(r => {
     if (r.esTotal || r.actual == null) return false;
-    const ov = r.label in cfg ? cfg[r.label] : null;
+    const ov = _cfgOverrideLookup(cfg, r);
     return ov !== null ? ov : _esRubroLaboral(r.label);
   });
 }
@@ -17145,22 +17147,41 @@ function _getRubrosCfg(f) {
   }
   return DATA.flujos_config.rubros_cfg;
 }
-function _setRubroOverride(f, categoria, label, valor) {
+// Dos rubros DISTINTOS de un mismo flujo pueden compartir el mismo label
+// (ej. dos filas "Otros" en secciones distintas) — antes de este fix, el
+// override de ✓/A/✗ se guardaba y leía indexado por ese label literal, así
+// que tildar uno tildaba/destildaba también al otro sin que el usuario lo
+// pidiera. Mismo bug, mismo origen, que el de vínculos en "Comparar
+// flujos" (ver _repararKeysDuplicadasRubros) — reportado por el usuario
+// como "se eligen y luego se desactivan" en el popover de rubros del KPI.
+// Fix: indexar por r.key (ya único gracias a _repararKeysDuplicadasRubros)
+// en vez de por label. _cfgOverrideLookup conserva compatibilidad con
+// overrides guardados ANTES de este fix (siguen indexados por label): si
+// no hay nada bajo la key nueva, cae a buscar por label — una vez que el
+// usuario vuelve a tocar ese rubro, _setRubroOverride ya lo graba bajo la
+// key única y queda resuelto para siempre.
+function _cfgOverrideLookup(cfg, r) {
+  if (!cfg) return null;
+  if (r.key in cfg) return cfg[r.key];
+  if (r.label in cfg) return cfg[r.label];
+  return null;
+}
+function _setRubroOverride(f, categoria, idKey, valor) {
   // valor: true = incluir, false = excluir, null = auto (borra el override)
   const all = _getRubrosCfg(f);
   const key = _flujoKey(f);
   if (!all[key]) all[key] = {};
   if (!all[key][categoria]) all[key][categoria] = {};
-  if (valor === null) { delete all[key][categoria][label]; }
-  else { all[key][categoria][label] = valor; }
+  if (valor === null) { delete all[key][categoria][idKey]; }
+  else { all[key][categoria][idKey] = valor; }
   _marcarFlujosConfigSucio('rubros_cfg', key);
   try { saveDataToLocalCache(); } catch(e) {}
   try { marcarPendienteGuardar(['flujos']); } catch(e) {}
 }
-function _getRubroOverride(f, categoria, label) {
+function _getRubroOverride(f, categoria, r) {
   // Devuelve: true | false | null (null = sin override, usar auto)
   const cat = _getRubrosCfg(f)[_flujoKey(f)]?.[categoria];
-  return cat && label in cat ? cat[label] : null;
+  return _cfgOverrideLookup(cat, r);
 }
 
 // ── Popover interactivo de rubros ────────────────────────────────────────────
@@ -17182,6 +17203,7 @@ function mostrarKpiDetalle(evt, popKey) {
 
 function _renderKpiPopover(pop, popKey, ctx) {
   const { f, categoria } = ctx;
+  _repararKeysDuplicadasRubros(f.rubros);
   const cfg = _getRubrosCfg(f);
   const overrides = cfg[_flujoKey(f)]?.[categoria] || {};
 
@@ -17212,7 +17234,7 @@ function _renderKpiPopover(pop, popKey, ctx) {
   const fmt = v => '$ ' + Math.abs(Math.round(v||0)).toLocaleString('es-AR');
   let total = 0;
   rubros.forEach(r => {
-    const ov = r.label in overrides ? overrides[r.label] : null;
+    const ov = _cfgOverrideLookup(overrides, r);
     if (ov !== null ? ov : autoFn(r)) total += Math.abs(r.actual ?? 0);
   });
 
@@ -17229,7 +17251,7 @@ function _renderKpiPopover(pop, popKey, ctx) {
     </div>
     <div style="max-height:320px;overflow-y:auto;margin-bottom:8px">
     ${rubros.map((r, i) => {
-      const ov = r.label in overrides ? overrides[r.label] : null;
+      const ov = _cfgOverrideLookup(overrides, r);
       const autoVal = autoFn(r);
       const incluido = ov !== null ? ov : autoVal;
       const bs = (activo, color) =>
@@ -17259,7 +17281,7 @@ function _kpiToggle(idx, valor) {
   const ctx = window._kpiPopData?.[popKey];
   const r = window._kpiRubrosRef?.[idx];
   if (!ctx?.f || !r) return;
-  _setRubroOverride(ctx.f, ctx.categoria, r.label, valor);
+  _setRubroOverride(ctx.f, ctx.categoria, r.key, valor);
   const pop = document.getElementById('kpi-rubro-popover');
   // Reconstruir la vista (actualiza KPI cards) y luego redibujar el popover
   if (window._flujoActualClave) {
