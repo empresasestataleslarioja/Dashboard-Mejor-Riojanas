@@ -13513,8 +13513,17 @@ function parsearFlujoExcel(wb, XLSX) {
       const tipo = esResultadoLbl ? 'resultado' : esTot
         ? (_secFB === 'ingreso' ? 'ingreso' : lUP.includes('EGR') ? 'total' : 'total')
         : _secFB;
+      // Mismo fix de keys duplicadas por label repetido que en el parser
+      // estándar (ver comentario ahí) — necesario también en este formato
+      // alternativo para no romper la selección manual de vínculos.
+      let _keyFB = lbl.toLowerCase().replace(/\s+/g,'_').slice(0,40);
+      if (rubrosFB.some(r2 => r2.key === _keyFB)) {
+        let _n = 2;
+        while (rubrosFB.some(r2 => r2.key === (_keyFB + '_' + _n))) _n++;
+        _keyFB = _keyFB + '_' + _n;
+      }
       rubrosFB.push({
-        key: lbl.toLowerCase().replace(/\s+/g,'_').slice(0,40),
+        key: _keyFB,
         label: lbl, tipo, esTotal, nivel: esTotal ? 0 : 1,
         actual: val, porMes: {},
       });
@@ -13883,8 +13892,26 @@ function parsearFlujoExcel(wb, XLSX) {
       if (esDupDetalle) continue;
     }
 
+    // Dos conceptos DISTINTOS (label/importe distinto, ya pasaron los
+    // chequeos de duplicado de arriba) pueden coincidir en el label — y por
+    // ende en la key derivada de él (ej. dos filas "Otros" en secciones
+    // distintas) — lo que los deja con la MISMA key. Eso rompe la selección
+    // manual de vínculos en "Comparar flujos": como el botón de cada rubro
+    // usa la key como identificador único (data-mapeo-a/b), dos rubros con
+    // la misma key comparten el mismo estado de selección — tildar uno
+    // tilda (o destilda) también al otro. Caso real: flujos de Kayne, "los
+    // elijo y se desactivan". Las keys fijas (total_ingresos, etc.) no se
+    // tocan: están pensadas para ser únicas y el resto del código las busca
+    // por ese literal exacto.
+    let keyFinal = key;
+    if (!['total_ingresos','total_egresos','necesidad_fondos','subtotal_resultado','sup_def'].includes(key) &&
+        rubros.some(r2 => r2.key === keyFinal)) {
+      let _n = 2;
+      while (rubros.some(r2 => r2.key === (key + '_' + _n))) _n++;
+      keyFinal = key + '_' + _n;
+    }
     rubros.push({
-      key, label: lbl, tipo, esTotal, nivel,
+      key: keyFinal, label: lbl, tipo, esTotal, nivel,
       actual:    valTotalCalc,
       anterior:  null,
       var_pct:   null,
@@ -14670,6 +14697,7 @@ function guardarFlujoManual() {
       if (!porKey.has(key)) porKey.set(key, []);
       porKey.get(key).push(inp);
     });
+    const _usedKeysFinal = new Set();
     rubrosFinales = Array.from(porKey.entries()).map(([key, inputs]) => {
       const orig = fOriginal?.rubros.find(r => r.key === key);
       const row = inputs[0].closest('.fm-rubro-row');
@@ -14690,7 +14718,17 @@ function guardarFlujoManual() {
       }
       // Rubro agregado a mano (key temporal "nuevo_...") → derivar una key
       // estable del label, como la que tendría si viniera de un Excel.
-      const keyFinal = key.startsWith('nuevo_') ? (_slugRubroKey(label) || key) : key;
+      let keyFinal = key.startsWith('nuevo_') ? (_slugRubroKey(label) || key) : key;
+      // Dos rubros nuevos con el mismo label (ej. dos "Otros" agregados a
+      // mano) derivarían la misma key — mismo fix que en el parser de Excel
+      // (ver su comentario): rompe la selección manual de vínculos al
+      // compartir identificador. Hacer única antes de confirmar.
+      if (_usedKeysFinal.has(keyFinal)) {
+        let _n = 2;
+        while (_usedKeysFinal.has(keyFinal + '_' + _n)) _n++;
+        keyFinal = keyFinal + '_' + _n;
+      }
+      _usedKeysFinal.add(keyFinal);
       return Object.assign(
         { key: keyFinal, label, tipo: orig?.tipo || 'egreso',
           esTotal: orig?.esTotal ?? false, nivel: orig?.nivel ?? 1,
@@ -18586,6 +18624,28 @@ function _calcResultadoNeto(ingTotal, egrTotal) {
   return { subtotal, impCredDeb, resultado };
 }
 
+// Mismo problema que el fix de dedup de keys en el import del Excel (ver
+// comentario en el parser estándar): datos importados ANTES de ese fix
+// pueden tener dos rubros distintos (label repetido) con la misma key. Acá
+// se repara in-place la primera vez que se usa ese flujo en "Comparar
+// flujos" — la key del primer rubro con cada label se deja igual (por si
+// algún vínculo manual ya la referenciaba) y los siguientes se renumeran.
+function _repararKeysDuplicadasRubros(rubros) {
+  if (!Array.isArray(rubros)) return;
+  const _FIJAS = new Set(['total_ingresos','total_egresos','necesidad_fondos','subtotal_resultado','sup_def']);
+  const vistas = new Set();
+  rubros.forEach(r => {
+    if (!r || !r.key) return;
+    if (_FIJAS.has(r.key)) { vistas.add(r.key); return; }
+    if (vistas.has(r.key)) {
+      let n = 2;
+      while (vistas.has(r.key + '_' + n)) n++;
+      r.key = r.key + '_' + n;
+    }
+    vistas.add(r.key);
+  });
+}
+
 function buildComparacionFlujos() {
   const claveA = document.getElementById('sel-flujo-a')?.value;
   const claveB = document.getElementById('sel-flujo-b')?.value;
@@ -18669,6 +18729,13 @@ function buildComparacionFlujos() {
   const fA_raw = DATA.flujos[claveA]; // actual
   const fB_raw = DATA.flujos[claveB]; // anterior
   if (!fA_raw || !fB_raw) return;
+  // Reparar keys duplicadas en datos YA importados antes del fix en el
+  // parser (ver _repararKeysDuplicadasRubros) — sin esto, dos rubros con
+  // el mismo label comparten key y, al usarse la key como identificador
+  // único de selección (data-mapeo-a/b), tildar uno tilda/destilda también
+  // al otro. Caso real: flujos de Kayne.
+  _repararKeysDuplicadasRubros(fA_raw.rubros);
+  _repararKeysDuplicadasRubros(fB_raw.rubros);
 
   // Manual rubro mappings (N:M groups)
   const _mapeos = _getMapeosFlujo(fA_raw.empresa, claveA, claveB);
@@ -21101,6 +21168,11 @@ async function generarInformeFlujo() {
   const fA = DATA.flujos[claveA];
   const fB = claveB ? DATA.flujos[claveB] : null;
   if (!fA) return;
+  // Ver comentario en buildComparacionFlujos()/_repararKeysDuplicadasRubros
+  // — necesario también acá por si el informe se genera sin haber corrido
+  // antes "Comparar" para este mismo par.
+  _repararKeysDuplicadasRubros(fA.rubros);
+  if (fB) _repararKeysDuplicadasRubros(fB.rubros);
 
   setMsg('⏳ Generando informe Word…', 'var(--dim)');
 
