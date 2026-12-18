@@ -21289,10 +21289,19 @@ async function generarInformeFlujo() {
     const _mapeosInf = _c ? null : _getMapeosFlujo(fA.empresa, claveA, claveB);
     const _forzarKeysAInf = _c ? null : new Set((_mapeosInf||[]).flatMap(g => g.keysA));
     const _forzarKeysBInf = _c ? null : new Set((_mapeosInf||[]).flatMap(g => g.keysB));
-    const ingA = _c ? _c.ingA : (_flujoIngDetTotal(fA, _forzarKeysAInf) ?? _flujoIngTotal(fA));
-    const ingB = _c ? _c.ingB : (_flujoIngDetTotal(fB, _forzarKeysBInf) ?? _flujoIngTotal(fB));
     const ingAOp = _c ? _c.ingAOp : _flujoIngOperativo(fA);
     const ingBOp = _c ? _c.ingBOp : _flujoIngOperativo(fB);
+    // ANÁLISIS DE INGRESOS del informe: usa ingresos OPERATIVOS (ingAOp/
+    // ingBOp), no el total crudo (_flujoIngDetTotal) — mismo criterio que
+    // ya aplica el resto del informe (cobertura ing/egresos, cobertura
+    // ing/costo laboral) y la tarjeta "Ingresos operativos" en pantalla:
+    // la asistencia financiera del Estado (subsidios, transferencias) no
+    // se considera ingreso genuino. Antes esta sección usaba el total
+    // crudo, lo que podía mostrar una variación % que no coincidía con el
+    // detalle de rubros listado debajo (_listaRubros('ingreso'), que sí
+    // excluye esos conceptos) — inconsistencia reportada por el usuario.
+    const ingA = ingAOp;
+    const ingB = ingBOp;
     const varIng = (ingA!=null&&ingB&&ingB!==0) ? (Math.abs(ingA)-Math.abs(ingB))/Math.abs(ingB)*100 : null;
     const egrA = _c ? _c.egrADet : _flujoEgrDetTotal(fA, _forzarKeysAInf);
     const egrB = _c ? _c.egrBDet : _flujoEgrDetTotal(fB, _forzarKeysBInf);
@@ -21310,8 +21319,10 @@ async function generarInformeFlujo() {
     // citarlos como referencia junto a los montos comparados, igual que
     // necARaw más arriba.
     const necBRaw = fB ? _flujoNecesidadSignada(fB) : null;
-    const ingARaw = _flujoIngDetTotal(fA) ?? _flujoIngTotal(fA);
-    const ingBRaw = fB ? (_flujoIngDetTotal(fB) ?? _flujoIngTotal(fB)) : null;
+    // Mismo criterio que ingA/ingB más arriba: ingresos OPERATIVOS, no el
+    // total crudo — _flujoIngOperativo ya maneja f nulo/ausente.
+    const ingARaw = _flujoIngOperativo(fA);
+    const ingBRaw = _flujoIngOperativo(fB);
     const egrARaw = _flujoEgrDetTotal(fA);
     const egrBRaw = fB ? _flujoEgrDetTotal(fB) : null;
     // Empresa sin ingresos por ventas en NINGUNO de los dos períodos (no
@@ -21378,6 +21389,22 @@ async function generarInformeFlujo() {
     const _marcados = _checksSeleccion.length
       ? new Set(_checksSeleccion.filter(cb => cb.checked).map(cb => cb.dataset.rubroKey))
       : null;
+    // Mismo criterio de "ingreso operativo" que ya usan ingAOp/ingBOp (y
+    // la tarjeta "Ingresos operativos" en pantalla) — sin esto, un rubro
+    // de asistencia financiera del Estado podía listarse acá como ítem de
+    // variación de ingresos (_listaRubros('ingreso')) aunque el total que
+    // encabeza la sección (ingA/ingB, ver más arriba) ya lo excluye,
+    // generando la misma inconsistencia que ese fix: el detalle no
+    // explicaba el total. Respeta el override manual del popover de KPI
+    // (✓/A/✗) de cada flujo, no solo la detección automática.
+    const _cfgIngA = _getRubrosCfg(fA)[_flujoKey(fA)]?.ingOp || {};
+    const _cfgIngB = fB ? (_getRubrosCfg(fB)[_flujoKey(fB)]?.ingOp || {}) : {};
+    const _esIngOperativoCandidato = (rA, rB) => {
+      const r = rA || rB;
+      const cfg = rA ? _cfgIngA : _cfgIngB;
+      const ov = _cfgOverrideLookup(cfg, r);
+      return ov !== null ? ov : !_esIngExcluido(r.label);
+    };
     const _listaRubros = (tipo) => {
       const candidatos = _mergedRubros.filter(({ rA, rB }) => {
         const r = rA || rB;
@@ -21385,6 +21412,7 @@ async function generarInformeFlujo() {
         if (r.esTotal) return false;
         if (_esImpCredDeb(r.label)) return false;
         if (!rA?.actual && !rB?.actual) return false;
+        if (tipo === 'ingreso' && !_esIngOperativoCandidato(rA, rB)) return false;
         return true;
       });
       const items = candidatos.map(({ rA, rB }) => {
