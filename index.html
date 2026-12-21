@@ -20192,7 +20192,23 @@ function exportarFlujoExcel() {
       ${ipc?`<td style="padding:6px 10px;text-align:right;border-bottom:1px solid ${T.bd};font-family:monospace;font-size:9px;color:${T.dim}88">${sinPar||!vBEq?'—':'≈'+C(vBEq)}</td>`:''}
       <td style="padding:6px 10px;text-align:right;border-bottom:1px solid ${T.bd};font-family:monospace;font-size:10px;font-weight:600;color:${sinPar?T.dim:pColor(vn,isIng)};background:${sinPar?'transparent':pBg(vn,isIng)};border-radius:3px">${sinPar?(soloA?'nuevo':'baja'):P(vn)}</td>
       <td style="padding:6px 10px;text-align:right;border-bottom:1px solid ${T.bd};font-family:monospace;font-size:10px;font-weight:600;color:${sinPar?T.dim:pColor(vr,isIng)};background:${sinPar?'transparent':pBg(vr,isIng)};border-radius:3px">${sinPar?'—':P(vr)}</td>
-    </tr>`;
+    </tr>` + (() => {
+      // Nota aclaratoria PEGADA a la fila "TOTAL INGRESOS" (no a
+      // "TOTAL EGRESOS", que viene varias filas después) — pedido
+      // explícito: antes esta nota vivía junto al SUBTOTAL del tfoot,
+      // inmediatamente después de "TOTAL EGRESOS" en el flujo del HTML,
+      // dando la impresión de ser una aclaración sobre egresos. Mismo
+      // texto que ya usa la tabla en pantalla.
+      if (!_esTotalIngKept) return '';
+      const _exclA = (ingA!=null && ingAOp!=null) ? ingA - ingAOp : 0;
+      const _exclB = (ingB!=null && ingBOp!=null) ? ingB - ingBOp : 0;
+      if (!_exclA && !_exclB) return '';
+      return `<tr style="background:${T.s1}">
+        <td colspan="${ipc?6:5}" style="padding:4px 12px;font-size:8.5px;font-style:italic;color:${T.dim}">
+          ↳ No incluye asistencia financiera u otros conceptos no computables como ingreso genuino: ${C(_exclA)} (${fA.periodo}) · ${C(_exclB)} (${fB.periodo})
+        </td>
+      </tr>`;
+    })();
   }).join('');
 
   // ── KPI card helper (legacy, kept for fallback) ────────────────────
@@ -20520,15 +20536,11 @@ function exportarFlujoExcel() {
             <td style="padding:6px 10px;text-align:right;font-family:monospace;font-size:9.5px;color:${pC(vr,false)}">${P(vr)}</td>
           </tr>`;
         };
-        const _exclA2 = (ingA!=null && ingAOp!=null) ? ingA - ingAOp : 0;
-        const _exclB2 = (ingB!=null && ingBOp!=null) ? ingB - ingBOp : 0;
-        const _notaExcl2 = (_exclA2 || _exclB2) ? `<tr style="background:${T.s1}">
-            <td colspan="${ipc?6:5}" style="padding:4px 14px;font-size:8.5px;font-style:italic;color:${T.dim}">
-              ↳ SUBTOTAL/RESULTADO NETO no incluyen asistencia financiera u otros conceptos no computables como ingreso genuino: ${C(_exclA2)} (${fA.periodo}) · ${C(_exclB2)} (${fB.periodo})
-            </td>
-          </tr>` : '';
-        return _notaExcl2
-             + tfR(`SUBTOTAL INGRESOS − EGRESOS${_sufMetrica}`, subA, subB)
+        // Nota aclaratoria movida junto a la fila "TOTAL INGRESOS" (ver el
+        // .map() de compTableRows más arriba) — acá quedaba pegada a
+        // "TOTAL EGRESOS" (la última fila antes de este tfoot), dando la
+        // impresión de ser una aclaración sobre egresos. Pedido explícito.
+        return tfR(`SUBTOTAL INGRESOS − EGRESOS${_sufMetrica}`, subA, subB)
              + impR('IMP. SOBRE CRÉDITO/DÉBITO (1,2%)', impA, impB)
              + tfR(`RESULTADO NETO${_sufMetrica}`, resA, resB);
       })()}</tbody>
