@@ -1,7 +1,7 @@
 // Service Worker — Dashboard Mejor Riojanas
 // Actualizar CACHE_VER (al short SHA del commit funcional previo) fuerza
 // limpieza de caché en todos los browsers al próximo deploy
-const CACHE_VER = '69237b8';
+const CACHE_VER = '994646b';
 
 self.addEventListener('install', () => self.skipWaiting());
 
