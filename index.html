@@ -19423,7 +19423,14 @@ function buildComparacionFlujos() {
   const _vnNecFondos = (necA!=null&&necB!=null&&necB!==0) ? (Math.abs(necA)-Math.abs(necB))/Math.abs(necB)*100 : null;
   const _resRows = [
     { lbl:`${_tagMetricaCap} egresos`,  vA: egrADet, vB: egrBDet, acento:'var(--neg)', posEsBueno: false },
-    ...(ingA||ingB ? [{ lbl:`${_tagMetricaCap} ingresos`, vA: ingA, vB: ingB, acento:'var(--pos)', posEsBueno: true }] : []),
+    // Ingresos OPERATIVOS (ingAOp/ingBOp), no el total crudo (ingA/ingB) —
+    // mismo criterio que ya usan cobertura ing/egresos e ing/costo
+    // laboral más arriba: la asistencia financiera del Estado no es
+    // ingreso genuino, y esta fila es justamente el "análisis comparativo
+    // de ingresos" (variación %), no un total de caja — ese ya se ve
+    // íntegro en la fila "TOTAL INGRESOS" de la tabla de detalle. Mismo
+    // fix ya aplicado en el Informe Word (ver generarInformeFlujo).
+    ...(ingAOp||ingBOp ? [{ lbl:`${_tagMetricaCap} ingresos`, vA: ingAOp, vB: ingBOp, acento:'var(--pos)', posEsBueno: true }] : []),
     { lbl:`Resultado (néc. fondos)${_sufMetrica}`, vA: necA, vB: necB, acento: necA!=null&&necA<0?'var(--neg)':'var(--pos)', esResultado: true, vn: _vnNecFondos },
     ...(ipc&&_resBSigned ? [{ lbl:`Resultado — Var. real (Fisher, IPC ${ipc}%)`, vA: _resASigned, vB: _resBSigned*(1+ipc/100), acento:'var(--dim)', note:true, esResultado: true, vn: _varRealRes }] : []),
   ];
@@ -19980,7 +19987,7 @@ function exportarFlujoExcel() {
   if (!_c) { alert('Ejecutá la comparación primero (botón "Comparar") y luego el reporte.'); return; }
   const { fA, fB, ipc, ipcProy, _merged: _mergedExp,
     necA: _necASignado, necB: _necBSignado,
-    ingA, ingB, egrA, egrB,
+    ingA, ingB, ingAOp, ingBOp, egrA, egrB,
     egrADet: _egrADet, egrBDet: _egrBDet,
     labA, labB, covA, covB,
     varNom, varReal, labCovA, labCovB,
@@ -20280,7 +20287,11 @@ function exportarFlujoExcel() {
         // resguardo déficit↔superávit) y "Var. real" reusa _varRealRes
         // (ya abs-abs) tal cual, sin invertir.
         const _vnE = (Math.abs(egrADet)&&Math.abs(egrBDet)) ? (Math.abs(egrADet)-Math.abs(egrBDet))/Math.abs(egrBDet)*100 : null;
-        const _vnI = (ingA&&ingB) ? (Math.abs(ingA)-Math.abs(ingB))/Math.abs(ingB)*100 : null;
+        // Ingresos OPERATIVOS (ingAOp/ingBOp), no el total crudo — misma
+        // razón que en _resRows de buildComparacionFlujos (ver su
+        // comentario): esta fila es el análisis comparativo de ingresos,
+        // no el total de caja.
+        const _vnI = (ingAOp&&ingBOp) ? (Math.abs(ingAOp)-Math.abs(ingBOp))/Math.abs(ingBOp)*100 : null;
         const _vnN = (_necASignado!=null&&_necBSignado!=null&&_necBSignado!==0) ? (Math.abs(_necASignado)-Math.abs(_necBSignado))/Math.abs(_necBSignado)*100 : null;
         const _vnRealRes = _varRealRes;
         const _row = (lbl, vA, vB, vn, isIng=false) => `<tr style="border-top:1px solid ${T.bd}">
@@ -20290,7 +20301,7 @@ function exportarFlujoExcel() {
           <td style="padding:6px 10px;text-align:right;font-family:monospace;font-size:9.5px;font-weight:600;color:${pColor(vn,isIng)}">${P(vn)}</td>
         </tr>`;
         return _row(`${_tagMetricaCap} egresos`, egrADet, egrBDet, _vnE, false)
-             + _row(`${_tagMetricaCap} ingresos`, ingA, ingB, _vnI, true)
+             + _row(`${_tagMetricaCap} ingresos`, ingAOp, ingBOp, _vnI, true)
              + _row(`Resultado (néc. fondos)${_sufMetrica}`, _necASignado, _necBSignado, _vnN, false)
              + (ipc&&_varRealRes!=null ? `<tr style="border-top:1px solid ${T.bd};background:${T.acc}10">
                  <td style="padding:6px 14px;font-family:monospace;font-size:9px;font-style:italic;color:${T.dim}">Resultado — Var. real (Fisher, IPC ${ipc}%)</td>
