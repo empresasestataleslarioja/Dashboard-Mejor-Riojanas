@@ -20132,6 +20132,16 @@ function exportarFlujoExcel() {
     if(r.tipo==='resultado') return false;
     if(_esImpCredDeb(r.label)) return false;
     if(r.tipo==='egreso' && r.esTotal) return false;
+    // Mismo filtro que ya excluye un "TOTAL EGRESOS" declarado en el
+    // Excel (esTotal, arriba) — faltaba el equivalente para "TOTAL
+    // INGRESOS": al no filtrarse, se colaba como una fila de detalle MÁS
+    // (con su valor crudo, tal cual lo declaró la empresa, sin excluir
+    // asistencia estatal) — a diferencia de la tabla en pantalla, que ya
+    // excluye CUALQUIER esTotal sin importar el tipo. Mismo bug que hizo
+    // que TOTAL INGRESOS del reporte imprimible mostrara el total crudo
+    // mientras SUBTOTAL/RESULTADO NETO (más abajo, fix anterior) ya
+    // mostraban el operativo — quedaban inconsistentes entre sí.
+    if(r.tipo==='ingreso' && r.esTotal) return false;
     if(r.tipo==='total') { const k=rA?.key??rB?.key; return _rKeepTot.has(k); }
     // Sin importe en ninguno de los dos períodos — mismo criterio que la
     // tabla del panel: no aporta nada a la comparación.
