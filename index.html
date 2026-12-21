@@ -19622,9 +19622,25 @@ function buildComparacionFlujos() {
       return true;
     });
 
+    // Rubros de ingreso que SÍ cuentan para el operativo (ingAOp/ingBOp) en
+    // cada período — mismo criterio que _flujoIngOperativoRows (incluye
+    // overrides manuales ✓/A/✗ del popover de KPI), para no reimplementar
+    // la detección de asistencia estatal/saldo OP con otro criterio que
+    // pueda desalinearse del total que ya se muestra.
+    const _ingOpKeysA = new Set(_flujoIngOperativoRows(fA).map(r => r.key));
+    const _ingOpKeysB = new Set(_flujoIngOperativoRows(fB).map(r => r.key));
+
     const _mkRow = ({rA, rB, _manual, _fuzzy}) => {
       const tipo = rA?.tipo || rB?.tipo || 'egreso';
       const isIng = tipo === 'ingreso';
+      // Pedido explícito: conceptos como "Asistencia financiera estatal" o
+      // "Saldo OP" no son ingresos genuinos — no tiene sentido comparar su
+      // variación porcentual entre períodos (ver Var. nominal/Var. real
+      // más abajo, que para esta fila muestran "—" en vez de un %).
+      const _sinPctOp = isIng && (
+        (rA ? !_ingOpKeysA.has(rA.key) : false) ||
+        (rB ? !_ingOpKeysB.has(rB.key) : false)
+      );
       // Normalizar signo: egresos siempre negativos para consistencia visual
       const _norm = (v) => v == null ? null : isIng ? v : -Math.abs(v);
       const vA = _norm(rA?.actual ?? null);
@@ -19669,14 +19685,17 @@ function buildComparacionFlujos() {
         <td style="padding:6px 10px;text-align:right;font-family:var(--mono);font-size:9.5px;font-weight:${st.fw};color:${soloB?'var(--dim)':st.c};border-bottom:1px solid var(--bd2)">${soloB?'<span style="color:var(--dim);font-size:8px">—</span>':fmtM(vA)}</td>
         <td style="padding:6px 10px;text-align:right;font-family:var(--mono);font-size:9.5px;color:var(--dim);border-bottom:1px solid var(--bd2)">${soloA?'<span style="color:var(--dim);font-size:8px">—</span>':fmtM(vB)}</td>
         ${ipc?`<td style="padding:6px 10px;text-align:right;font-family:var(--mono);font-size:9px;color:var(--dim);border-bottom:1px solid var(--bd2)">${sinPar?'':fmtMEq(vBEq)}</td>`:''}
-        <td style="padding:6px 10px;text-align:right;font-family:var(--mono);font-size:9.5px;font-weight:${st.fw};color:${cv};border-bottom:1px solid var(--bd2)">${sinPar?`<span style="color:var(--dim);font-size:8px">${soloA?'nuevo':'baja'}</span>`:fmtP(vn)}</td>
-        <td style="padding:6px 10px;text-align:right;font-family:var(--mono);font-size:9.5px;font-weight:${st.fw};color:${cr};border-bottom:1px solid var(--bd2)">${sinPar?'':fmtP(vr)}</td>
+        <td style="padding:6px 10px;text-align:right;font-family:var(--mono);font-size:9.5px;font-weight:${st.fw};color:${cv};border-bottom:1px solid var(--bd2)">${sinPar?`<span style="color:var(--dim);font-size:8px">${soloA?'nuevo':'baja'}</span>`:_sinPctOp?'<span style="color:var(--dim);font-size:8px">—</span>':fmtP(vn)}</td>
+        <td style="padding:6px 10px;text-align:right;font-family:var(--mono);font-size:9.5px;font-weight:${st.fw};color:${cr};border-bottom:1px solid var(--bd2)">${sinPar?'':_sinPctOp?'<span style="color:var(--dim);font-size:8px">—</span>':fmtP(vr)}</td>
         ${ipcProy?`<td style="padding:6px 10px;text-align:right;font-family:var(--mono);font-size:9px;color:var(--y21);border-bottom:1px solid var(--bd2)">${vA!=null?fmtM(vA*(1+ipcProy/100)):'—'}</td>`:''}
       </tr>`;
     };
 
-    // Fila calculada de total (TOTAL INGRESOS / TOTAL EGRESOS)
-    const _mkTotalRow = (lbl, vA, vB, color, borderColor) => {
+    // Fila calculada de total (TOTAL INGRESOS / TOTAL EGRESOS). `opts.sub`:
+    // variante liviana (sin recuadro de total) para la fila comparativa de
+    // ingresos operativos que va justo debajo de TOTAL INGRESOS.
+    const _mkTotalRow = (lbl, vA, vB, color, borderColor, opts={}) => {
+      const { sub } = opts;
       const vn = (vA!=null&&vB!=null&&vB!==0) ? (Math.abs(vA)-Math.abs(vB))/Math.abs(vB)*100 : null;
       const vr = (vn!=null&&ipc) ? ((1+vn/100)/(1+ipc/100)-1)*100 : null;
       const vBEq = (vB!=null&&ipc) ? vB*(1+ipc/100) : null;
@@ -19684,19 +19703,33 @@ function buildComparacionFlujos() {
       // Mismo criterio que _mkRow: signo natural, color según tipo.
       const cv = vn==null?'var(--dim)': isIng?(vn>0?'var(--pos)':'var(--neg)'):(vn>0?'var(--neg)':'var(--pos)');
       const cr = vr==null?'var(--dim)': isIng?(vr>0?'var(--pos)':'var(--neg)'):(vr>0?'var(--neg)':'var(--pos)');
-      return `<tr style="background:${color}18;border-top:2px solid ${color}">
-        <td style="padding:7px 12px;font-size:9.5px;font-weight:700;color:${color};font-family:var(--mono);border-bottom:1px solid var(--bd)">${lbl}</td>
-        <td style="padding:7px 10px;text-align:right;font-family:var(--mono);font-size:9.5px;font-weight:700;color:${color};border-bottom:1px solid var(--bd)">${fmtM(vA)}</td>
-        <td style="padding:7px 10px;text-align:right;font-family:var(--mono);font-size:9.5px;color:var(--dim);border-bottom:1px solid var(--bd)">${fmtM(vB)}</td>
-        ${ipc?`<td style="padding:7px 10px;text-align:right;font-family:var(--mono);font-size:9px;color:var(--dim);border-bottom:1px solid var(--bd)">${fmtMEq(vBEq)}</td>`:''}
-        <td style="padding:7px 10px;text-align:right;font-family:var(--mono);font-size:9.5px;font-weight:700;color:${cv};border-bottom:1px solid var(--bd)">${fmtP(vn)}</td>
-        <td style="padding:7px 10px;text-align:right;font-family:var(--mono);font-size:9.5px;font-weight:700;color:${cr};border-bottom:1px solid var(--bd)">${fmtP(vr)}</td>
-        ${ipcProy?`<td style="padding:7px 10px;text-align:right;font-family:var(--mono);font-size:9px;color:var(--y21);border-bottom:1px solid var(--bd)">${vA!=null?fmtM(vA*(1+ipcProy/100)):'—'}</td>`:''}
+      const _bg = sub ? 'transparent' : `${color}18`;
+      const _bt = sub ? `border-top:1px dashed ${color}88` : `border-top:2px solid ${borderColor}`;
+      const _fw = sub ? '400' : '700';
+      const _fs = sub ? '8.5px' : '9.5px';
+      const _lc = sub ? 'var(--dim)' : color;
+      const _padLbl = sub ? '5px 12px 6px 24px' : '7px 12px';
+      const _pad = sub ? '5px 10px 6px' : '7px 10px';
+      return `<tr style="background:${_bg};${_bt}">
+        <td style="padding:${_padLbl};font-size:${_fs};font-weight:${_fw};font-style:${sub?'italic':'normal'};color:${_lc};font-family:var(--mono);border-bottom:1px solid var(--bd)">${lbl}</td>
+        <td style="padding:${_pad};text-align:right;font-family:var(--mono);font-size:${_fs};font-weight:${_fw};color:${sub?'var(--dim)':color};border-bottom:1px solid var(--bd)">${fmtM(vA)}</td>
+        <td style="padding:${_pad};text-align:right;font-family:var(--mono);font-size:${_fs};color:var(--dim);border-bottom:1px solid var(--bd)">${fmtM(vB)}</td>
+        ${ipc?`<td style="padding:${_pad};text-align:right;font-family:var(--mono);font-size:9px;color:var(--dim);border-bottom:1px solid var(--bd)">${fmtMEq(vBEq)}</td>`:''}
+        <td style="padding:${_pad};text-align:right;font-family:var(--mono);font-size:${_fs};font-weight:${_fw};color:${cv};border-bottom:1px solid var(--bd)">${fmtP(vn)}</td>
+        <td style="padding:${_pad};text-align:right;font-family:var(--mono);font-size:${_fs};font-weight:${_fw};color:${cr};border-bottom:1px solid var(--bd)">${fmtP(vr)}</td>
+        ${ipcProy?`<td style="padding:${_pad};text-align:right;font-family:var(--mono);font-size:9px;color:var(--y21);border-bottom:1px solid var(--bd)">${vA!=null?fmtM(vA*(1+ipcProy/100)):'—'}</td>`:''}
       </tr>`;
     };
 
     const _ingRows = _detalle.filter(({rA,rB}) => (rA?.tipo||rB?.tipo) === 'ingreso');
     const _egrRows = _detalle.filter(({rA,rB}) => (rA?.tipo||rB?.tipo) !== 'ingreso');
+
+    // ¿Hay algo excluido del total operativo (ingAOp/ingBOp) en algún
+    // período? Si no, no tiene sentido agregar la fila comparativa debajo
+    // de TOTAL INGRESOS — sería idéntica y puro ruido.
+    const _hayExclusionIng =
+      (ingA!=null && ingAOp!=null && Math.round(ingA)!==Math.round(ingAOp)) ||
+      (ingB!=null && ingBOp!=null && Math.round(ingB)!==Math.round(ingBOp));
 
     // TOTAL INGRESOS usa el total de caja real (ingA/ingB), no el
     // operativo — aclaración explícita del usuario: la exclusión de
@@ -19704,9 +19737,13 @@ function buildComparacionFlujos() {
     // comparativo de ingresos (ver _resRows más arriba), no para esta
     // tabla de detalle, que debe cerrar con la suma real de sus propias
     // filas y alimentar un SUBTOTAL/RESULTADO NETO que refleje el
-    // movimiento de fondos real.
+    // movimiento de fondos real. Pedido explícito: debajo de esa fila se
+    // agrega una fila comparativa aparte, con el ingreso operativo
+    // (ingAOp/ingBOp) y su propia variación porcentual, ya que esa sí es
+    // una comparación válida entre ingresos genuinos.
     return _ingRows.map(_mkRow).join('')
       + _mkTotalRow(`${_tagMetrica} INGRESOS`, ingA ?? 0, ingB ?? 0, '#1a9e68', '#1a9e68')
+      + (_hayExclusionIng ? _mkTotalRow('↳ Ingresos sin asistencia estatal (comparativo)', ingAOp ?? 0, ingBOp ?? 0, '#1a9e68', '#1a9e68', {sub:true}) : '')
       + _egrRows.map(_mkRow).join('')
       + _mkTotalRow(`${_tagMetrica} EGRESOS`, egrADet != null ? -Math.abs(egrADet) : null, egrBDet != null ? -Math.abs(egrBDet) : null, 'var(--neg)', 'var(--neg)');
   })() + (() => {
@@ -20124,6 +20161,16 @@ function exportarFlujoExcel() {
   const _rLastTotIngA = fA.rubros.filter(r=>r.tipo==='ingreso' && r.esTotal).slice(-1)[0]?.key;
   const _rLastTotIngB = fB.rubros.filter(r=>r.tipo==='ingreso' && r.esTotal).slice(-1)[0]?.key;
   const _rKeepTotIng = new Set([_rLastTotIngA,_rLastTotIngB].filter(Boolean));
+  // Mismo criterio que la pantalla: rubros que cuentan para el ingreso
+  // operativo (ingAOp/ingBOp) en cada período, incluidos overrides
+  // manuales del popover de KPI — para no comparar porcentualmente
+  // asistencia estatal/saldo OP, y para la fila comparativa que va debajo
+  // de TOTAL INGRESOS (ver el .map() de abajo).
+  const _ingOpKeysA = new Set(_flujoIngOperativoRows(fA).map(r => r.key));
+  const _ingOpKeysB = new Set(_flujoIngOperativoRows(fB).map(r => r.key));
+  const _hayExclusionIng =
+    (ingA!=null && ingAOp!=null && Math.round(ingA)!==Math.round(ingAOp)) ||
+    (ingB!=null && ingBOp!=null && Math.round(ingB)!==Math.round(ingBOp));
   const compTableRows = _mergedExp.filter(({rA,rB})=>{
     const r=rA||rB; if(!r) return true;
     if(r.tipo==='resultado') return false;
@@ -20146,6 +20193,12 @@ function exportarFlujoExcel() {
     // del usuario: la exclusión de asistencia estatal es solo para el
     // análisis comparativo de ingresos, no para esta tabla de detalle).
     const _esTotalIngKept = !!((rA?.esTotal && rA?.tipo==='ingreso') || (rB?.esTotal && rB?.tipo==='ingreso'));
+    // Pedido explícito: asistencia estatal/saldo OP no son ingresos
+    // genuinos — no comparar su variación porcentual entre períodos.
+    const _sinPctOp = tipo==='ingreso' && (
+      (rA ? !_ingOpKeysA.has(rA.key) : false) ||
+      (rB ? !_ingOpKeysB.has(rB.key) : false)
+    );
     // TOTAL EGRESOS: no confiar en el .actual crudo de cada Excel — algunos períodos
     // lo suman incluyendo IMP.CRED/DEB en su propio total y otros no (depende de cómo
     // se armó cada archivo), lo que compara peras con manzanas. Usar siempre la base
@@ -20175,9 +20228,21 @@ function exportarFlujoExcel() {
       <td style="padding:6px 10px;text-align:right;border-bottom:1px solid ${T.bd};font-family:monospace;font-size:10px;font-weight:${fw};color:${soloB?T.dim:(vA!=null&&vA<0?T.neg:T.text)}">${soloB?'—':C(vA)}</td>
       <td style="padding:6px 10px;text-align:right;border-bottom:1px solid ${T.bd};font-family:monospace;font-size:10px;color:${T.dim}">${soloA?'—':C(vB)}</td>
       ${ipc?`<td style="padding:6px 10px;text-align:right;border-bottom:1px solid ${T.bd};font-family:monospace;font-size:9px;color:${T.dim}88">${sinPar||!vBEq?'—':'≈'+C(vBEq)}</td>`:''}
-      <td style="padding:6px 10px;text-align:right;border-bottom:1px solid ${T.bd};font-family:monospace;font-size:10px;font-weight:600;color:${sinPar?T.dim:pColor(vn,isIng)};background:${sinPar?'transparent':pBg(vn,isIng)};border-radius:3px">${sinPar?(soloA?'nuevo':'baja'):P(vn)}</td>
-      <td style="padding:6px 10px;text-align:right;border-bottom:1px solid ${T.bd};font-family:monospace;font-size:10px;font-weight:600;color:${sinPar?T.dim:pColor(vr,isIng)};background:${sinPar?'transparent':pBg(vr,isIng)};border-radius:3px">${sinPar?'—':P(vr)}</td>
-    </tr>`;
+      <td style="padding:6px 10px;text-align:right;border-bottom:1px solid ${T.bd};font-family:monospace;font-size:10px;font-weight:600;color:${sinPar?T.dim:pColor(vn,isIng)};background:${sinPar?'transparent':pBg(vn,isIng)};border-radius:3px">${sinPar?(soloA?'nuevo':'baja'):_sinPctOp?'—':P(vn)}</td>
+      <td style="padding:6px 10px;text-align:right;border-bottom:1px solid ${T.bd};font-family:monospace;font-size:10px;font-weight:600;color:${sinPar?T.dim:pColor(vr,isIng)};background:${sinPar?'transparent':pBg(vr,isIng)};border-radius:3px">${sinPar?'—':_sinPctOp?'—':P(vr)}</td>
+    </tr>` + ((_esTotalIngKept && _hayExclusionIng) ? (() => {
+      const _vnOp=(ingAOp!=null&&ingBOp!=null&&ingBOp!==0)?(Math.abs(ingAOp)-Math.abs(ingBOp))/Math.abs(ingBOp)*100:null;
+      const _vrOp=(_vnOp!=null&&ipc)?((1+_vnOp/100)/(1+ipc/100)-1)*100:null;
+      const _vBEqOp=(ingBOp!=null&&ipc)?ingBOp*(1+ipc/100):null;
+      return `<tr style="background:transparent;border-top:1px dashed ${T.pos}88">
+        <td style="padding:4px 12px 6px 24px;border-bottom:1px solid ${T.bd};font-weight:400;font-style:italic;font-family:monospace;font-size:9px;color:${T.dim}">↳ Ingresos sin asistencia estatal (comparativo)</td>
+        <td style="padding:4px 10px 6px;text-align:right;border-bottom:1px solid ${T.bd};font-family:monospace;font-size:9px;color:${T.dim}">${C(ingAOp)}</td>
+        <td style="padding:4px 10px 6px;text-align:right;border-bottom:1px solid ${T.bd};font-family:monospace;font-size:9px;color:${T.dim}">${C(ingBOp)}</td>
+        ${ipc?`<td style="padding:4px 10px 6px;text-align:right;border-bottom:1px solid ${T.bd};font-family:monospace;font-size:8px;color:${T.dim}88">${_vBEqOp!=null?'≈'+C(_vBEqOp):'—'}</td>`:''}
+        <td style="padding:4px 10px 6px;text-align:right;border-bottom:1px solid ${T.bd};font-family:monospace;font-size:9px;font-weight:600;color:${pColor(_vnOp,true)};background:${pBg(_vnOp,true)};border-radius:3px">${P(_vnOp)}</td>
+        <td style="padding:4px 10px 6px;text-align:right;border-bottom:1px solid ${T.bd};font-family:monospace;font-size:9px;font-weight:600;color:${pColor(_vrOp,true)};background:${pBg(_vrOp,true)};border-radius:3px">${P(_vrOp)}</td>
+      </tr>`;
+    })() : '');
   }).join('');
 
   // ── KPI card helper (legacy, kept for fallback) ────────────────────
