@@ -21704,6 +21704,34 @@ async function generarInformeFlujo() {
       nuevoXml = nuevoXml.split(placeholder).join(valor);
     }
 
+    // El párrafo "...en primera instancia se recibió por parte de la
+    // solicitante, una propuesta en formato digital la cual ascendía a
+    // PESOS {{MONTO_LETRAS}}..." describe EXPLÍCITAMENTE la propuesta
+    // INICIAL presentada por la empresa — pero reusaba el mismo
+    // placeholder {{MONTO_LETRAS}}/{{MONTO_SOLICITADO}}/{{MONTO_CENTAVOS}}
+    // que el resto del informe (ej. "por el cual se solicita..." más
+    // arriba), que corresponde al monto FINAL autorizado (necARaw), no al
+    // "Monto inicial presentado digitalmente" cargado en Editar flujo
+    // (deficit_inicial_propuesto). Caso real: HORTICOLA RIOJANA informaba
+    // $317.396.819,83 en Editar flujo y el Word mostraba $166.154.518,48
+    // (el monto final). Si el flujo tiene ese dato cargado, se reemplaza
+    // ACÁ (ya sustituido el placeholder genérico arriba) solo dentro de
+    // este párrafo puntual, sin tocar las demás menciones del monto
+    // final en el resto del informe.
+    const _defInicialInf = fA.deficit_inicial_propuesto;
+    if (_defInicialInf != null) {
+      const _centavosIni        = Math.round(Math.abs(_defInicialInf) * 100);
+      const _montoLetrasIni     = _numeroALetras(Math.floor(_centavosIni / 100));
+      const _montoCentavosIni   = String(_centavosIni % 100).padStart(2, '0');
+      const _montoSolicitadoIni = '$ ' + Math.abs(_defInicialInf).toLocaleString('es-AR', {minimumFractionDigits:2,maximumFractionDigits:2});
+      const _reParrafoPropuesta = /<w:p[^>]*>(?:(?!<\/w:p>)[\s\S])*?en primera instancia se recibi[óo] por parte de la solicitante(?:(?!<\/w:p>)[\s\S])*?<\/w:p>/;
+      nuevoXml = nuevoXml.replace(_reParrafoPropuesta, (parrafo) => parrafo
+        .split(montoLetras).join(_montoLetrasIni)
+        .split(montoSolicitado).join(_montoSolicitadoIni)
+        .split(montoCentavos + '/100').join(_montoCentavosIni + '/100')
+      );
+    }
+
     zip.file('word/document.xml', nuevoXml);
     const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
     const nombreArchivo = 'Informe_' + fA.empresa.replace(/\s+/g,'_') + '_' + fA.periodo.replace(/\s+/g,'_') + '.docx';
