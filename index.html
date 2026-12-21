@@ -19388,15 +19388,15 @@ function buildComparacionFlujos() {
   // si hay un rubro real de impuesto, usar su valor; si no, estimar 1,2%.
   const _rubroImpA_res = fA.rubros.find(r => !r.esTotal && _esImpCredDeb(r.label) && r.actual != null);
   const _rubroImpB_res = fB.rubros.find(r => !r.esTotal && _esImpCredDeb(r.label) && r.actual != null);
-  // Ingresos OPERATIVOS (ingAOp/ingBOp), no el total crudo — pedido
-  // explícito: la asistencia financiera del Estado se excluye también del
-  // SUBTOTAL/RESULTADO NETO calculado acá, no solo de la fila "ingresos"
-  // de _resRows. Se propaga solo a través de _compActiva (_resASigned/
-  // _resBSigned/_varNomRes/_varRealRes), que es lo que reusan
-  // exportarFlujoExcel/exportarComparativoExcelReal — no hace falta
-  // tocarlos de nuevo para esta parte.
-  const { subtotal: _subA_res } = _calcResultadoNeto(ingAOp, egrADet);
-  const { subtotal: _subB_res } = _calcResultadoNeto(ingBOp, egrBDet);
+  // Total de ingresos CRUDO (ingA/ingB), no operativo — aclaración
+  // explícita del usuario: excluir asistencia financiera del Estado es
+  // válido SOLO para el análisis comparativo de ingresos entre dos
+  // flujos (la fila "ingresos" de _resRows, el Informe Word, el
+  // "Resumen Comparativo" del reporte imprimible) — para la diferencia
+  // ingresos-egresos que determina la necesidad de fondos/resultado neto
+  // debe contemplarse TODO lo ingresado, asistencia incluida.
+  const { subtotal: _subA_res } = _calcResultadoNeto(ingA, egrADet);
+  const { subtotal: _subB_res } = _calcResultadoNeto(ingB, egrBDet);
   const _impA_res = _rubroImpA_res ? Math.abs(_rubroImpA_res.actual || 0) : _impCDEstimado(_subA_res || 0);
   const _impB_res = _rubroImpB_res ? Math.abs(_rubroImpB_res.actual || 0) : _impCDEstimado(_subB_res || 0);
   const _resA = _subA_res - _impA_res;
@@ -19698,34 +19698,23 @@ function buildComparacionFlujos() {
     const _ingRows = _detalle.filter(({rA,rB}) => (rA?.tipo||rB?.tipo) === 'ingreso');
     const _egrRows = _detalle.filter(({rA,rB}) => (rA?.tipo||rB?.tipo) !== 'ingreso');
 
-    // TOTAL INGRESOS pasa a ser ingAOp/ingBOp (operativo, excluye
-    // asistencia financiera del Estado) — pedido explícito: consistencia
-    // total con la tarjeta "Resumen Comparativo" de más arriba, que ya
-    // usa este mismo criterio. Como el detalle de rubros de ARRIBA sigue
-    // listando TODOS los ingresos (incluida la asistencia estatal, para
-    // no esconder esa plata), el total ya no es la simple suma de esas
-    // filas — se agrega una fila aclaratoria con lo excluido para que la
-    // diferencia no parezca un error.
-    const _exclA = (ingA!=null && ingAOp!=null) ? ingA - ingAOp : 0;
-    const _exclB = (ingB!=null && ingBOp!=null) ? ingB - ingBOp : 0;
-    const _notaExclXml = (_exclA || _exclB) ? `<tr style="background:var(--s2)">
-        <td colspan="6" style="padding:4px 12px;font-size:8px;font-style:italic;color:var(--dim);font-family:var(--mono)">
-          ↳ No incluye asistencia financiera u otros conceptos no computables como ingreso genuino: ${fmtM(_exclA)} (${fA.periodo}) · ${fmtM(_exclB)} (${fB.periodo})
-        </td>
-      </tr>` : '';
+    // TOTAL INGRESOS usa el total de caja real (ingA/ingB), no el
+    // operativo — aclaración explícita del usuario: la exclusión de
+    // asistencia financiera del Estado es solo para el análisis
+    // comparativo de ingresos (ver _resRows más arriba), no para esta
+    // tabla de detalle, que debe cerrar con la suma real de sus propias
+    // filas y alimentar un SUBTOTAL/RESULTADO NETO que refleje el
+    // movimiento de fondos real.
     return _ingRows.map(_mkRow).join('')
-      + _mkTotalRow(`${_tagMetrica} INGRESOS`, ingAOp ?? 0, ingBOp ?? 0, '#1a9e68', '#1a9e68')
-      + _notaExclXml
+      + _mkTotalRow(`${_tagMetrica} INGRESOS`, ingA ?? 0, ingB ?? 0, '#1a9e68', '#1a9e68')
       + _egrRows.map(_mkRow).join('')
       + _mkTotalRow(`${_tagMetrica} EGRESOS`, egrADet != null ? -Math.abs(egrADet) : null, egrBDet != null ? -Math.abs(egrBDet) : null, 'var(--neg)', 'var(--neg)');
   })() + (() => {
     // Filas computadas tfoot: SUBTOTAL ING-EGR · IMP CRED/DEB · RESULTADO NETO
-    // ingAOp/ingBOp (operativo) acá también — pedido explícito: SUBTOTAL y
-    // RESULTADO NETO excluyen asistencia estatal igual que TOTAL INGRESOS.
     const _rubroImpA = (fA.rubros||[]).find(r => !r.esTotal && _esImpCredDeb(r.label) && r.actual != null);
     const _rubroImpB = (fB.rubros||[]).find(r => !r.esTotal && _esImpCredDeb(r.label) && r.actual != null);
-    const { subtotal: subA } = _calcResultadoNeto(ingAOp, egrADet);
-    const { subtotal: subB } = _calcResultadoNeto(ingBOp, egrBDet);
+    const { subtotal: subA } = _calcResultadoNeto(ingA, egrADet);
+    const { subtotal: subB } = _calcResultadoNeto(ingB, egrBDet);
     const impA = _rubroImpA ? Math.abs(_rubroImpA.actual || 0) : _impCDEstimado(subA || 0);
     const impB = _rubroImpB ? Math.abs(_rubroImpB.actual || 0) : _impCDEstimado(subB || 0);
     const resA = subA - impA;
@@ -20129,11 +20118,9 @@ function exportarFlujoExcel() {
   const _rKeepTot = new Set([_rLastTotA,_rLastTotB].filter(Boolean));
   // Mismo criterio que _rKeepTot (EGRESOS) para un "TOTAL INGRESOS"
   // declarado en el Excel (tipo:'ingreso', esTotal:true — el parser no le
-  // da tipo:'total' como a egresos) — se conserva la fila (no se la
-  // esconde, pedido explícito: "respetá lo que muestra el panel activo",
-  // que SÍ sigue mostrando una fila "TOTAL INGRESOS" como divisor) pero
-  // con el valor operativo (ingAOp/ingBOp), no el crudo declarado por la
-  // empresa — ver el .map() de abajo.
+  // da tipo:'total' como a egresos): se conserva solo el último (no cada
+  // subtotal intermedio), con su valor TAL CUAL lo declaró la empresa —
+  // ver el .map() de abajo.
   const _rLastTotIngA = fA.rubros.filter(r=>r.tipo==='ingreso' && r.esTotal).slice(-1)[0]?.key;
   const _rLastTotIngB = fB.rubros.filter(r=>r.tipo==='ingreso' && r.esTotal).slice(-1)[0]?.key;
   const _rKeepTotIng = new Set([_rLastTotIngA,_rLastTotIngB].filter(Boolean));
@@ -20143,11 +20130,8 @@ function exportarFlujoExcel() {
     if(_esImpCredDeb(r.label)) return false;
     if(r.tipo==='egreso' && r.esTotal) return false;
     // "TOTAL INGRESOS" declarado en el Excel (tipo:'ingreso', esTotal) —
-    // a diferencia de los demás subtotales intermedios de ingreso (que si
-    // no son el último se descartan, mismo criterio que egresos), el
-    // ÚLTIMO se conserva como divisor visual igual que en pantalla, pero
-    // con el valor recalculado a ingAOp/ingBOp en el .map() de abajo (no
-    // el crudo que declaró la empresa, que incluye asistencia estatal).
+    // se conserva solo el ÚLTIMO (mismo criterio que egresos arriba), no
+    // cada subtotal intermedio de ingreso.
     if(r.tipo==='ingreso' && r.esTotal) { const k=rA?.key??rB?.key; return _rKeepTotIng.has(k); }
     if(r.tipo==='total') { const k=rA?.key??rB?.key; return _rKeepTot.has(k); }
     // Sin importe en ninguno de los dos períodos — mismo criterio que la
@@ -20156,17 +20140,18 @@ function exportarFlujoExcel() {
     return true;
   }).map(({rA,rB})=>{
     const tipo=rA?.tipo||rB?.tipo||'egreso';
-    // "TOTAL INGRESOS" declarado conservado arriba (tipo:'ingreso',
-    // esTotal) — se le pisa el valor por ingAOp/ingBOp (operativo), igual
-    // que el "TOTAL EGRESOS" de abajo ya usa egrADet/egrBDet en vez de su
-    // crudo declarado.
+    // "TOTAL INGRESOS" declarado — se conserva solo el último por flujo
+    // (_rKeepTotIng, arriba) para no listar subtotales intermedios, pero
+    // con su valor TAL CUAL lo declaró la empresa (aclaración explícita
+    // del usuario: la exclusión de asistencia estatal es solo para el
+    // análisis comparativo de ingresos, no para esta tabla de detalle).
     const _esTotalIngKept = !!((rA?.esTotal && rA?.tipo==='ingreso') || (rB?.esTotal && rB?.tipo==='ingreso'));
     // TOTAL EGRESOS: no confiar en el .actual crudo de cada Excel — algunos períodos
     // lo suman incluyendo IMP.CRED/DEB en su propio total y otros no (depende de cómo
     // se armó cada archivo), lo que compara peras con manzanas. Usar siempre la base
     // sin impuesto (misma que el cuadro resumen del encabezado) para los dos períodos.
-    const vA = (tipo==='total') ? (rA ? egrADet : null) : _esTotalIngKept ? (rA ? ingAOp : null) : (rA?.actual ?? null);
-    const vB = (tipo==='total') ? (rB ? egrBDet : null) : _esTotalIngKept ? (rB ? ingBOp : null) : (rB?.actual ?? null);
+    const vA = (tipo==='total') ? (rA ? egrADet : null) : (rA?.actual ?? null);
+    const vB = (tipo==='total') ? (rB ? egrBDet : null) : (rB?.actual ?? null);
     const lbl=rA?.label||rB?.label||'';
     const soloA=rA&&!rB, soloB=!rA&&rB, sinPar=soloA||soloB;
     const _vnMag=(vA!=null&&vB!=null&&vB!==0)?(Math.abs(vA)-Math.abs(vB))/Math.abs(vB)*100:null;
@@ -20192,23 +20177,7 @@ function exportarFlujoExcel() {
       ${ipc?`<td style="padding:6px 10px;text-align:right;border-bottom:1px solid ${T.bd};font-family:monospace;font-size:9px;color:${T.dim}88">${sinPar||!vBEq?'—':'≈'+C(vBEq)}</td>`:''}
       <td style="padding:6px 10px;text-align:right;border-bottom:1px solid ${T.bd};font-family:monospace;font-size:10px;font-weight:600;color:${sinPar?T.dim:pColor(vn,isIng)};background:${sinPar?'transparent':pBg(vn,isIng)};border-radius:3px">${sinPar?(soloA?'nuevo':'baja'):P(vn)}</td>
       <td style="padding:6px 10px;text-align:right;border-bottom:1px solid ${T.bd};font-family:monospace;font-size:10px;font-weight:600;color:${sinPar?T.dim:pColor(vr,isIng)};background:${sinPar?'transparent':pBg(vr,isIng)};border-radius:3px">${sinPar?'—':P(vr)}</td>
-    </tr>` + (() => {
-      // Nota aclaratoria PEGADA a la fila "TOTAL INGRESOS" (no a
-      // "TOTAL EGRESOS", que viene varias filas después) — pedido
-      // explícito: antes esta nota vivía junto al SUBTOTAL del tfoot,
-      // inmediatamente después de "TOTAL EGRESOS" en el flujo del HTML,
-      // dando la impresión de ser una aclaración sobre egresos. Mismo
-      // texto que ya usa la tabla en pantalla.
-      if (!_esTotalIngKept) return '';
-      const _exclA = (ingA!=null && ingAOp!=null) ? ingA - ingAOp : 0;
-      const _exclB = (ingB!=null && ingBOp!=null) ? ingB - ingBOp : 0;
-      if (!_exclA && !_exclB) return '';
-      return `<tr style="background:${T.s1}">
-        <td colspan="${ipc?6:5}" style="padding:4px 12px;font-size:8.5px;font-style:italic;color:${T.dim}">
-          ↳ No incluye asistencia financiera u otros conceptos no computables como ingreso genuino: ${C(_exclA)} (${fA.periodo}) · ${C(_exclB)} (${fB.periodo})
-        </td>
-      </tr>`;
-    })();
+    </tr>`;
   }).join('');
 
   // ── KPI card helper (legacy, kept for fallback) ────────────────────
@@ -20425,8 +20394,7 @@ function exportarFlujoExcel() {
     </div>`:''}
     <div class="kpi-card" style="border-top-color:${T.pos}">
       <div class="lbl">${_tagMetrica} INGRESOS</div>
-      <div class="val" style="color:${T.pos}">${C(ingAOp)}</div>
-      ${(ingA!=null && ingAOp!=null && ingA !== ingAOp) ? `<div class="note">excl. asistencia estatal: ${C(ingA - ingAOp)}</div>` : ''}
+      <div class="val" style="color:${T.pos}">${C(ingA)}</div>
     </div>
     <div class="kpi-card" style="border-top-color:${T.neg}">
       <div class="lbl">${_tagMetrica} EGRESOS</div>
@@ -20494,10 +20462,8 @@ function exportarFlujoExcel() {
         // corresponde para no perder de vista las columnas.
         const _rubroImpA2 = (fA.rubros||[]).find(r => !r.esTotal && _esImpCredDeb(r.label) && r.actual != null);
         const _rubroImpB2 = (fB.rubros||[]).find(r => !r.esTotal && _esImpCredDeb(r.label) && r.actual != null);
-        // ingAOp/ingBOp (operativo) acá también — pedido explícito: mismo
-        // criterio que "Resumen Comparativo" (excluye asistencia estatal).
-        const { subtotal: subA } = _calcResultadoNeto(ingAOp, egrADet);
-        const { subtotal: subB } = _calcResultadoNeto(ingBOp, egrBDet);
+        const { subtotal: subA } = _calcResultadoNeto(ingA, egrADet);
+        const { subtotal: subB } = _calcResultadoNeto(ingB, egrBDet);
         const impA = _rubroImpA2 ? Math.abs(_rubroImpA2.actual || 0) : _impCDEstimado(subA || 0);
         const impB = _rubroImpB2 ? Math.abs(_rubroImpB2.actual || 0) : _impCDEstimado(subB || 0);
         const resA = subA - impA;
@@ -20614,7 +20580,7 @@ function exportarComparativoExcelReal() {
   const _c = window._compActiva;
   if (!_c) { alert('Ejecutá la comparación primero (botón "Comparar").'); return; }
   const doExport = () => {
-    const { fA, fB, ipc, _merged, ingA, ingB, ingAOp, ingBOp, egrADet, egrBDet,
+    const { fA, fB, ipc, _merged, ingA, ingB, egrADet, egrBDet,
       labA, labB, covA, covB, labCovA, labCovB,
       _resASigned, _resBSigned, _varNomRes, _varRealRes,
       _tagMetricaCap, _sufMetrica } = _c;
@@ -20624,13 +20590,10 @@ function exportarComparativoExcelReal() {
     const _vBEq = (v) => (v != null && ipc) ? v * (1 + ipc / 100) : null;
 
     // Mismo cálculo bottom-up que ya usan la pantalla y el reporte imprimible
-    // — ingAOp/ingBOp (operativo, excluye asistencia financiera del Estado)
-    // en vez del total crudo, pedido explícito: SUBTOTAL/RESULTADO NETO
-    // excluyen asistencia estatal igual que en pantalla y el imprimible.
     const _rubroImpA = (fA.rubros || []).find(r => !r.esTotal && _esImpCredDeb(r.label) && r.actual != null);
     const _rubroImpB = (fB.rubros || []).find(r => !r.esTotal && _esImpCredDeb(r.label) && r.actual != null);
-    const { subtotal: subA } = _calcResultadoNeto(ingAOp, egrADet);
-    const { subtotal: subB } = _calcResultadoNeto(ingBOp, egrBDet);
+    const { subtotal: subA } = _calcResultadoNeto(ingA, egrADet);
+    const { subtotal: subB } = _calcResultadoNeto(ingB, egrBDet);
     const impA = _rubroImpA ? Math.abs(_rubroImpA.actual || 0) : _impCDEstimado(subA || 0);
     const impB = _rubroImpB ? Math.abs(_rubroImpB.actual || 0) : _impCDEstimado(subB || 0);
     const resA = subA - impA, resB = subB - impB;
@@ -20669,18 +20632,7 @@ function exportarComparativoExcelReal() {
       const vA = rA?.actual ?? null, vB = rB?.actual ?? null;
       aoa.push(_fila(rA?.label || rB?.label || '', 'Ingreso', vA, vB, _vnAbs(vA, vB), _vrFisher(_vnAbs(vA, vB))));
     });
-    // ingAOp/ingBOp (operativo) — pedido explícito: el total de ingresos
-    // de esta planilla excluye asistencia financiera del Estado, igual
-    // que SUBTOTAL/RESULTADO NETO más abajo (que ya se calculan con este
-    // mismo valor). El detalle de rubros de arriba sigue listando TODOS
-    // los ingresos (incluida la asistencia, para no esconder esa plata),
-    // así que se agrega una fila aclaratoria con lo excluido.
-    aoa.push(_fila(`${_tagMetricaCap} ingresos${_sufMetrica}`, '', ingAOp, ingBOp, _vnAbs(ingAOp, ingBOp), _vrFisher(_vnAbs(ingAOp, ingBOp))));
-    const _exclA3 = (ingA!=null && ingAOp!=null) ? ingA - ingAOp : 0;
-    const _exclB3 = (ingB!=null && ingBOp!=null) ? ingB - ingBOp : 0;
-    if (_exclA3 || _exclB3) {
-      aoa.push(['↳ No incluye asistencia financiera u otros conceptos no computables como ingreso genuino', '', _exclA3, _exclB3]);
-    }
+    aoa.push(_fila(`${_tagMetricaCap} ingresos${_sufMetrica}`, '', ingA, ingB, _vnAbs(ingA, ingB), _vrFisher(_vnAbs(ingA, ingB))));
     _detalle.filter(({ rA, rB }) => (rA?.tipo || rB?.tipo) !== 'ingreso').forEach(({ rA, rB }) => {
       const vA = rA?.actual ?? null, vB = rB?.actual ?? null;
       aoa.push(_fila(rA?.label || rB?.label || '', 'Egreso', vA, vB, _vnAbs(vA, vB), _vrFisher(_vnAbs(vA, vB))));
