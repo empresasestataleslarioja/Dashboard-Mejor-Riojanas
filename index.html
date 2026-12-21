@@ -20127,21 +20127,28 @@ function exportarFlujoExcel() {
   const _rLastTotA = fA.rubros.filter(r=>r.tipo==='total').slice(-1)[0]?.key;
   const _rLastTotB = fB.rubros.filter(r=>r.tipo==='total').slice(-1)[0]?.key;
   const _rKeepTot = new Set([_rLastTotA,_rLastTotB].filter(Boolean));
+  // Mismo criterio que _rKeepTot (EGRESOS) para un "TOTAL INGRESOS"
+  // declarado en el Excel (tipo:'ingreso', esTotal:true — el parser no le
+  // da tipo:'total' como a egresos) — se conserva la fila (no se la
+  // esconde, pedido explícito: "respetá lo que muestra el panel activo",
+  // que SÍ sigue mostrando una fila "TOTAL INGRESOS" como divisor) pero
+  // con el valor operativo (ingAOp/ingBOp), no el crudo declarado por la
+  // empresa — ver el .map() de abajo.
+  const _rLastTotIngA = fA.rubros.filter(r=>r.tipo==='ingreso' && r.esTotal).slice(-1)[0]?.key;
+  const _rLastTotIngB = fB.rubros.filter(r=>r.tipo==='ingreso' && r.esTotal).slice(-1)[0]?.key;
+  const _rKeepTotIng = new Set([_rLastTotIngA,_rLastTotIngB].filter(Boolean));
   const compTableRows = _mergedExp.filter(({rA,rB})=>{
     const r=rA||rB; if(!r) return true;
     if(r.tipo==='resultado') return false;
     if(_esImpCredDeb(r.label)) return false;
     if(r.tipo==='egreso' && r.esTotal) return false;
-    // Mismo filtro que ya excluye un "TOTAL EGRESOS" declarado en el
-    // Excel (esTotal, arriba) — faltaba el equivalente para "TOTAL
-    // INGRESOS": al no filtrarse, se colaba como una fila de detalle MÁS
-    // (con su valor crudo, tal cual lo declaró la empresa, sin excluir
-    // asistencia estatal) — a diferencia de la tabla en pantalla, que ya
-    // excluye CUALQUIER esTotal sin importar el tipo. Mismo bug que hizo
-    // que TOTAL INGRESOS del reporte imprimible mostrara el total crudo
-    // mientras SUBTOTAL/RESULTADO NETO (más abajo, fix anterior) ya
-    // mostraban el operativo — quedaban inconsistentes entre sí.
-    if(r.tipo==='ingreso' && r.esTotal) return false;
+    // "TOTAL INGRESOS" declarado en el Excel (tipo:'ingreso', esTotal) —
+    // a diferencia de los demás subtotales intermedios de ingreso (que si
+    // no son el último se descartan, mismo criterio que egresos), el
+    // ÚLTIMO se conserva como divisor visual igual que en pantalla, pero
+    // con el valor recalculado a ingAOp/ingBOp en el .map() de abajo (no
+    // el crudo que declaró la empresa, que incluye asistencia estatal).
+    if(r.tipo==='ingreso' && r.esTotal) { const k=rA?.key??rB?.key; return _rKeepTotIng.has(k); }
     if(r.tipo==='total') { const k=rA?.key??rB?.key; return _rKeepTot.has(k); }
     // Sin importe en ninguno de los dos períodos — mismo criterio que la
     // tabla del panel: no aporta nada a la comparación.
@@ -20149,17 +20156,22 @@ function exportarFlujoExcel() {
     return true;
   }).map(({rA,rB})=>{
     const tipo=rA?.tipo||rB?.tipo||'egreso';
+    // "TOTAL INGRESOS" declarado conservado arriba (tipo:'ingreso',
+    // esTotal) — se le pisa el valor por ingAOp/ingBOp (operativo), igual
+    // que el "TOTAL EGRESOS" de abajo ya usa egrADet/egrBDet en vez de su
+    // crudo declarado.
+    const _esTotalIngKept = !!((rA?.esTotal && rA?.tipo==='ingreso') || (rB?.esTotal && rB?.tipo==='ingreso'));
     // TOTAL EGRESOS: no confiar en el .actual crudo de cada Excel — algunos períodos
     // lo suman incluyendo IMP.CRED/DEB en su propio total y otros no (depende de cómo
     // se armó cada archivo), lo que compara peras con manzanas. Usar siempre la base
     // sin impuesto (misma que el cuadro resumen del encabezado) para los dos períodos.
-    const vA = (tipo==='total') ? (rA ? egrADet : null) : (rA?.actual ?? null);
-    const vB = (tipo==='total') ? (rB ? egrBDet : null) : (rB?.actual ?? null);
+    const vA = (tipo==='total') ? (rA ? egrADet : null) : _esTotalIngKept ? (rA ? ingAOp : null) : (rA?.actual ?? null);
+    const vB = (tipo==='total') ? (rB ? egrBDet : null) : _esTotalIngKept ? (rB ? ingBOp : null) : (rB?.actual ?? null);
     const lbl=rA?.label||rB?.label||'';
     const soloA=rA&&!rB, soloB=!rA&&rB, sinPar=soloA||soloB;
     const _vnMag=(vA!=null&&vB!=null&&vB!==0)?(Math.abs(vA)-Math.abs(vB))/Math.abs(vB)*100:null;
     const _vrMag=(_vnMag!=null&&ipc)?((1+_vnMag/100)/(1+ipc/100)-1)*100:null;
-    const isIng=tipo==='ingreso'; const isRes=tipo==='resultado'||tipo==='total';
+    const isIng=tipo==='ingreso'; const isRes=tipo==='resultado'||tipo==='total'||_esTotalIngKept;
     // Mismo criterio que la pantalla (_mkRow/_mkTotalRow): signo natural
     // de la magnitud (crece=positivo) siempre; pColor/pBg ya resuelven el
     // color según tipo (isIng).
