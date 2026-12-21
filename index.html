@@ -21527,18 +21527,22 @@ async function generarInformeFlujo() {
     // tiene este dato cargado (se pide al confirmar la carga del flujo,
     // o se puede completar después desde "✏ Editar flujo").
     const fmt0 = v => '$' + Math.round(Math.abs(v)).toLocaleString('es-AR');
+    // defInicial/autorizado/diff se calculan UNA sola vez acá (antes vivían
+    // solo dentro del IIFE de textoDeficitInicial) para poder reusar el
+    // mismo signo en el párrafo "no se efectuaron modificaciones..." más
+    // abajo — ver ese comentario.
+    const _defInicial  = fA.deficit_inicial_propuesto;
+    const _autorizado  = necARaw != null ? Math.abs(necARaw) : null;
+    const _diffInicial = (_defInicial != null && _autorizado != null) ? _autorizado - _defInicial : null;
     const textoDeficitInicial = (() => {
-      const defInicial = fA.deficit_inicial_propuesto;
-      if (defInicial == null || necARaw == null) return '';
-      const autorizado = Math.abs(necARaw);
-      const diff = autorizado - defInicial;
-      if (diff === 0) {
-        return ' Cabe destacar que el monto autorizado para gestionar se mantuvo sin modificaciones respecto del monto inicial presentado digitalmente por la empresa (' + fmt0(defInicial) + ').';
+      if (_defInicial == null || _autorizado == null) return '';
+      if (_diffInicial === 0) {
+        return ' Cabe destacar que el monto autorizado para gestionar se mantuvo sin modificaciones respecto del monto inicial presentado digitalmente por la empresa (' + fmt0(_defInicial) + ').';
       }
-      const pct = defInicial !== 0 ? (Math.abs(diff) / defInicial * 100).toFixed(2) + '%' : '—';
-      const verbo = diff > 0 ? 'aumentó' : 'disminuyó';
-      return ' Cabe destacar que el monto autorizado para gestionar (' + fmt0(autorizado) + ') ' + verbo + ' ' + fmt0(diff) +
-        ' (' + pct + ') respecto del monto inicial presentado digitalmente por la empresa (' + fmt0(defInicial) + ').';
+      const pct = _defInicial !== 0 ? (Math.abs(_diffInicial) / _defInicial * 100).toFixed(2) + '%' : '—';
+      const verbo = _diffInicial > 0 ? 'aumentó' : 'disminuyó';
+      return ' Cabe destacar que el monto autorizado para gestionar (' + fmt0(_autorizado) + ') ' + verbo + ' ' + fmt0(_diffInicial) +
+        ' (' + pct + ') respecto del monto inicial presentado digitalmente por la empresa (' + fmt0(_defInicial) + ').';
     })();
 
     // Mapa de reemplazos
@@ -21735,17 +21739,38 @@ async function generarInformeFlujo() {
     // ACÁ (ya sustituido el placeholder genérico arriba) solo dentro de
     // este párrafo puntual, sin tocar las demás menciones del monto
     // final en el resto del informe.
-    const _defInicialInf = fA.deficit_inicial_propuesto;
-    if (_defInicialInf != null) {
-      const _centavosIni        = Math.round(Math.abs(_defInicialInf) * 100);
+    if (_defInicial != null) {
+      const _centavosIni        = Math.round(Math.abs(_defInicial) * 100);
       const _montoLetrasIni     = _numeroALetras(Math.floor(_centavosIni / 100));
       const _montoCentavosIni   = String(_centavosIni % 100).padStart(2, '0');
-      const _montoSolicitadoIni = '$ ' + Math.abs(_defInicialInf).toLocaleString('es-AR', {minimumFractionDigits:2,maximumFractionDigits:2});
+      const _montoSolicitadoIni = '$ ' + Math.abs(_defInicial).toLocaleString('es-AR', {minimumFractionDigits:2,maximumFractionDigits:2});
       const _reParrafoPropuesta = /<w:p[^>]*>(?:(?!<\/w:p>)[\s\S])*?en primera instancia se recibi[óo] por parte de la solicitante(?:(?!<\/w:p>)[\s\S])*?<\/w:p>/;
       nuevoXml = nuevoXml.replace(_reParrafoPropuesta, (parrafo) => parrafo
         .split(montoLetras).join(_montoLetrasIni)
         .split(montoSolicitado).join(_montoSolicitadoIni)
         .split(montoCentavos + '/100').join(_montoCentavosIni + '/100')
+      );
+    }
+
+    // El párrafo "...no se efectuaron modificaciones en virtud del nivel
+    // bajo de cobranzas..." es texto fijo de un caso real anterior — SIEMPRE
+    // decía "no se efectuaron modificaciones", sin importar si el monto
+    // autorizado realmente subió, bajó o se mantuvo respecto de la
+    // propuesta inicial, contradiciendo a la oración siguiente
+    // ({{TEXTO_DEFICIT_INICIAL}}, ver más arriba) que SÍ calcula la
+    // diferencia real. Caso real: HORTICOLA RIOJANA, el monto bajó 47.65%
+    // pero el párrafo decía "no se efectuaron modificaciones". Se adecúa
+    // la redacción según el caso real (sin cambios / aumentó / disminuyó),
+    // reusando el mismo diff ya calculado para textoDeficitInicial.
+    if (_diffInicial != null) {
+      const _fraseModif = _diffInicial === 0
+        ? 'no se efectuaron modificaciones respecto de la propuesta inicial presentada por la empresa'
+        : _diffInicial < 0
+          ? 'se redujo el monto a gestionar en virtud del nivel bajo de cobranzas que pudo generar la empresa según proyecciones de flujos anteriores'
+          : 'se incrementó el monto a gestionar respecto de la propuesta inicial presentada por la empresa, conforme al análisis de los conceptos contemplados en el flujo de fondos';
+      nuevoXml = nuevoXml.replace(
+        'no se efectuaron modificaciones en virtud del nivel bajo de cobranzas que pudo generar la empresa según proyecciones de flujos anteriores',
+        _fraseModif
       );
     }
 
