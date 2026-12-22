@@ -19695,8 +19695,16 @@ function buildComparacionFlujos() {
     // variante liviana (sin recuadro de total) para la fila comparativa de
     // ingresos operativos que va justo debajo de TOTAL INGRESOS.
     const _mkTotalRow = (lbl, vA, vB, color, borderColor, opts={}) => {
-      const { sub } = opts;
-      const vn = (vA!=null&&vB!=null&&vB!==0) ? (Math.abs(vA)-Math.abs(vB))/Math.abs(vB)*100 : null;
+      const { sub, omitPct } = opts;
+      // omitPct: pedido explícito del usuario — TOTAL INGRESOS mezcla
+      // conceptos genuinos con asistencia estatal, así que comparar su %
+      // no tiene sentido (igual que ya pasa con cada rubro no genuino,
+      // ver _sinPctOp en _mkRow) — la comparación válida está en la fila
+      // "↳ Ingresos sin asistencia estatal" que va justo debajo. Antes
+      // esto solo se reflejaba en la vista previa imprimible (por un
+      // efecto colateral de su propio filtro), no acá — mismo criterio
+      // en ambos lugares.
+      const vn = omitPct ? null : ((vA!=null&&vB!=null&&vB!==0) ? (Math.abs(vA)-Math.abs(vB))/Math.abs(vB)*100 : null);
       const vr = (vn!=null&&ipc) ? ((1+vn/100)/(1+ipc/100)-1)*100 : null;
       const vBEq = (vB!=null&&ipc) ? vB*(1+ipc/100) : null;
       const isIng = lbl.includes('ING');
@@ -19742,7 +19750,7 @@ function buildComparacionFlujos() {
     // (ingAOp/ingBOp) y su propia variación porcentual, ya que esa sí es
     // una comparación válida entre ingresos genuinos.
     return _ingRows.map(_mkRow).join('')
-      + _mkTotalRow(`${_tagMetrica} INGRESOS`, ingA ?? 0, ingB ?? 0, '#1a9e68', '#1a9e68')
+      + _mkTotalRow(`${_tagMetrica} INGRESOS`, ingA ?? 0, ingB ?? 0, '#1a9e68', '#1a9e68', {omitPct:_hayExclusionIng})
       + (_hayExclusionIng ? _mkTotalRow('↳ Ingresos sin asistencia estatal (comparativo)', ingAOp ?? 0, ingBOp ?? 0, '#1a9e68', '#1a9e68', {sub:true}) : '')
       + _egrRows.map(_mkRow).join('')
       + _mkTotalRow(`${_tagMetrica} EGRESOS`, egrADet != null ? -Math.abs(egrADet) : null, egrBDet != null ? -Math.abs(egrBDet) : null, 'var(--neg)', 'var(--neg)');
@@ -20194,11 +20202,16 @@ function exportarFlujoExcel() {
     // análisis comparativo de ingresos, no para esta tabla de detalle).
     const _esTotalIngKept = !!((rA?.esTotal && rA?.tipo==='ingreso') || (rB?.esTotal && rB?.tipo==='ingreso'));
     // Pedido explícito: asistencia estatal/saldo OP no son ingresos
-    // genuinos — no comparar su variación porcentual entre períodos.
-    const _sinPctOp = tipo==='ingreso' && (
+    // genuinos — no comparar su variación porcentual entre períodos. Para
+    // la fila TOTAL INGRESOS en sí (_esTotalIngKept), que por construcción
+    // nunca aparece en _ingOpKeysA/B (son rubros de detalle, no el total),
+    // solo se omite cuando REALMENTE mezcla algo no genuino (_hayExclusionIng)
+    // — si el flujo no tiene asistencia estatal, su propia variación % es
+    // tan válida como la de "Resumen Comparativo" y no debe ocultarse.
+    const _sinPctOp = _esTotalIngKept ? _hayExclusionIng : (tipo==='ingreso' && (
       (rA ? !_ingOpKeysA.has(rA.key) : false) ||
       (rB ? !_ingOpKeysB.has(rB.key) : false)
-    );
+    ));
     // TOTAL EGRESOS: no confiar en el .actual crudo de cada Excel — algunos períodos
     // lo suman incluyendo IMP.CRED/DEB en su propio total y otros no (depende de cómo
     // se armó cada archivo), lo que compara peras con manzanas. Usar siempre la base
