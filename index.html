@@ -5467,6 +5467,16 @@ self.onmessage = async (e) => {
             oninput="this.value=this.value.replace(/[^\d.,]/g,'');">
         </div>
       </div>
+      <div style="margin-bottom:12px">
+        <label style="font-size:8.5px;color:var(--dim);font-family:var(--mono);display:block;margin-bottom:4px"
+          title="Completa la frase 'se redujo/incrementó el monto a gestionar en virtud de ___' del informe Word — si se deja vacío, el informe queda con un marcador [COMPLETAR MOTIVO DEL AJUSTE] en vez de asumir un motivo genérico que puede no corresponder al caso real">
+          Motivo del ajuste del monto (opcional — solo si aumenta o disminuye respecto del inicial)
+        </label>
+        <textarea id="fc-motivo-ajuste" rows="2"
+          placeholder="Ej.: el nivel bajo de cobranzas que pudo generar la empresa según proyecciones de flujos anteriores"
+          style="width:100%;padding:6px 9px;background:var(--s2);border:1px solid var(--bd2);
+          color:var(--text);font-family:var(--mono);font-size:9.5px;border-radius:4px;outline:none;resize:vertical"></textarea>
+      </div>
       <div id="fc-aviso-impcd" style="display:none;margin-bottom:10px;padding:8px 12px;
         background:rgba(255,71,102,.1);border:1px solid var(--neg);border-radius:4px;
         color:var(--neg);font-size:9.5px;font-family:var(--mono);font-weight:600;white-space:pre-line"></div>
@@ -5575,6 +5585,16 @@ self.onmessage = async (e) => {
             color:var(--text);font-family:var(--mono);font-size:10px;border-radius:4px;outline:none"
             oninput="this.value=this.value.replace(/[^\d.,]/g,'');">
         </div>
+      </div>
+      <div style="margin-bottom:10px">
+        <label style="font-size:8.5px;color:var(--dim);font-family:var(--mono);display:block;margin-bottom:4px"
+          title="Completa la frase 'se redujo/incrementó el monto a gestionar en virtud de ___' del informe Word — si se deja vacío, el informe queda con un marcador [COMPLETAR MOTIVO DEL AJUSTE] en vez de asumir un motivo genérico que puede no corresponder al caso real">
+          Motivo del ajuste del monto (opcional — solo si aumenta o disminuye respecto del inicial)
+        </label>
+        <textarea id="fm-motivo-ajuste" rows="2"
+          placeholder="Ej.: el nivel bajo de cobranzas que pudo generar la empresa según proyecciones de flujos anteriores"
+          style="width:100%;padding:6px 9px;background:var(--s2);border:1px solid var(--bd2);
+          color:var(--text);font-family:var(--mono);font-size:9.5px;border-radius:4px;outline:none;resize:vertical"></textarea>
       </div>
       <div style="margin-bottom:10px">
         <label style="font-size:8.5px;color:var(--dim);font-family:var(--mono);display:block;margin-bottom:5px">
@@ -14562,6 +14582,7 @@ function confirmarGuardarFlujo() {
     necesidad_fondos:     _flujoExcelPendiente.necesidad_fondos,
     necesidad_fondos_ant: _flujoExcelPendiente.necesidad_fondos_ant,
     deficit_inicial_propuesto: _leerDeficitInicialConfirm(),
+    motivo_ajuste_monto: _leerMotivoAjusteConfirm(),
     fuente: 'excel',
   });
   _flujoExcelPendiente = null;
@@ -14584,6 +14605,11 @@ function _leerDeficitInicialConfirm() {
     }
   }
   return v != null ? Math.abs(v) : null;
+}
+
+function _leerMotivoAjusteConfirm() {
+  const v = (document.getElementById('fc-motivo-ajuste')?.value || '').trim();
+  return v || null;
 }
 
 function _cerrarConfirmFlujo() {
@@ -14611,6 +14637,7 @@ function _revisarRubrosFlujoConfirm() {
     necesidad_fondos:     _flujoExcelPendiente.necesidad_fondos,
     necesidad_fondos_ant: _flujoExcelPendiente.necesidad_fondos_ant,
     deficit_inicial_propuesto: _leerDeficitInicialConfirm(),
+    motivo_ajuste_monto: _leerMotivoAjusteConfirm(),
     fuente: 'excel',
   });
   _flujoExcelPendiente = null;
@@ -14777,12 +14804,14 @@ function guardarFlujoManual() {
   const añoFinal = año || _fOrig?.año || null;
   const _defInicialParsed = _parseMontoAR(document.getElementById('fm-deficit-inicial')?.value);
   const defInicial = _defInicialParsed != null ? Math.abs(_defInicialParsed) : null;
+  const _motivoAjuste = (document.getElementById('fm-motivo-ajuste')?.value || '').trim() || null;
   _guardarFlujoData({
     empresa, periodo, tipo, ipc, año: añoFinal, rubros: rubrosFinales,
     meses: mesesFinal,
     necesidad_fondos:     necValor,
     necesidad_fondos_ant: _fOrig?.necesidad_fondos_ant ?? null,
     deficit_inicial_propuesto: defInicial,
+    motivo_ajuste_monto: _motivoAjuste,
     fuente: _fOrig?.fuente || 'manual',
   });
   if (msg) { msg.textContent = '✓ Guardado'; msg.style.color='var(--pos)';
@@ -14811,7 +14840,7 @@ function cerrarFlujoManual() {
 }
 
 function limpiarFlujoManual() {
-  ['fm-empresa','fm-periodo','fm-ipc','fm-deficit-inicial'].forEach(id => {
+  ['fm-empresa','fm-periodo','fm-ipc','fm-deficit-inicial','fm-motivo-ajuste'].forEach(id => {
     const el = document.getElementById(id); if (el) el.value = '';
   });
   FLUJO_RUBROS_STD.forEach(r => {
@@ -15277,6 +15306,12 @@ function _guardarFlujoData(data) {
     deficit_inicial_propuesto: data.deficit_inicial_propuesto != null
       ? data.deficit_inicial_propuesto
       : DATA.flujos[clave]?.deficit_inicial_propuesto ?? null,
+    // Motivo del ajuste del monto (texto libre) para el informe Word — mismo
+    // criterio de "preservar si este guardado no trae uno nuevo" que
+    // deficit_inicial_propuesto, para no perderlo al editar solo importes.
+    motivo_ajuste_monto: data.motivo_ajuste_monto !== undefined
+      ? data.motivo_ajuste_monto
+      : DATA.flujos[clave]?.motivo_ajuste_monto ?? null,
     timestamp: Date.now(),
     cargadoEl: nowAR(),
     fuente: data.fuente || 'manual',
@@ -18270,6 +18305,7 @@ function editarFlujo(clave) {
   set('fm-año',     f.año || parseInt((f.periodo||'').match(/20\d\d/)?.[0]) || '');
   set('fm-ipc',     f.ipc || '');
   set('fm-deficit-inicial', f.deficit_inicial_propuesto != null ? f.deficit_inicial_propuesto.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2}) : '');
+  set('fm-motivo-ajuste', f.motivo_ajuste_monto || '');
   const tipoEl = document.getElementById('fm-tipo');
   if (tipoEl) tipoEl.value = f.tipo || 'proyectado';
 
@@ -21910,12 +21946,27 @@ async function generarInformeFlujo() {
     // pero el párrafo decía "no se efectuaron modificaciones". Se adecúa
     // la redacción según el caso real (sin cambios / aumentó / disminuyó),
     // reusando el mismo diff ya calculado para textoDeficitInicial.
+    //
+    // El motivo del aumento/disminución ("en virtud de ___") YA NO es un
+    // texto fijo asumiendo siempre "nivel bajo de cobranzas" (pedido
+    // explícito: ese motivo puede no corresponder al caso real) — sale del
+    // campo libre "Motivo del ajuste del monto" cargado en Editar flujo
+    // (fA.motivo_ajuste_monto). Si no se cargó, queda un marcador para
+    // completar a mano en vez de asumir un motivo que puede ser incorrecto.
     if (_diffInicial != null) {
+      const _motivoAjuste = (fA.motivo_ajuste_monto || '').trim();
+      // Contracción española "de" + "el" → "del" (ej. motivo cargado como
+      // "el nivel bajo de cobranzas..." debe leerse "en virtud DEL nivel
+      // bajo...", no "en virtud de el nivel bajo...").
+      const _enVirtudDe = (texto) => /^el\s/i.test(texto)
+        ? 'en virtud del ' + texto.replace(/^el\s+/i, '')
+        : 'en virtud de ' + texto;
+      const _motivoFrase = _enVirtudDe(_motivoAjuste || '[COMPLETAR MOTIVO DEL AJUSTE]');
       const _fraseModif = _diffInicial === 0
         ? 'no se efectuaron modificaciones respecto de la propuesta inicial presentada por la empresa'
         : _diffInicial < 0
-          ? 'se redujo el monto a gestionar en virtud del nivel bajo de cobranzas que pudo generar la empresa según proyecciones de flujos anteriores'
-          : 'se incrementó el monto a gestionar respecto de la propuesta inicial presentada por la empresa, conforme al análisis de los conceptos contemplados en el flujo de fondos';
+          ? `se redujo el monto a gestionar ${_motivoFrase}`
+          : `se incrementó el monto a gestionar ${_motivoFrase}`;
       nuevoXml = nuevoXml.replace(
         'no se efectuaron modificaciones en virtud del nivel bajo de cobranzas que pudo generar la empresa según proyecciones de flujos anteriores',
         _fraseModif
