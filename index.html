@@ -16391,6 +16391,45 @@ function _flujoIngOperativo(f) {
   return hayIngresos ? 0 : _flujoIngTotal(f);
 }
 
+// Helpers compartidos para "ingreso operativo vs. total" — antes cada
+// consumidor (Comparar flujos, reporte imprimible, Excel comparativo real,
+// informe Word) reimplementaba por su cuenta el mismo criterio con su
+// propia variante de nombres, lo que llevó más de una vez a que una vista
+// mostrara un resultado y otra uno distinto para lo mismo. Un solo lugar
+// de verdad para las 3 preguntas que todos esos consumidores necesitan
+// responder sobre un flujo/par de flujos.
+
+// Keys de los rubros de ingreso que SÍ cuentan para el operativo de este
+// flujo (mismo cálculo que ingAOp/ingBOp, incluidos los overrides
+// manuales ✓/A/✗ del popover de KPI vía _flujoIngOperativoRows).
+function _ingOperativoKeys(f) {
+  return new Set(_flujoIngOperativoRows(f).map(r => r.key));
+}
+
+// ¿El total operativo (ingOp) de alguno de los dos períodos excluye algo
+// del total crudo (ing)? Si no hay ninguna diferencia, no tiene sentido
+// mostrar una fila/nota aparte para "ingresos sin asistencia estatal" —
+// sería idéntica al total y puro ruido.
+function _hayExclusionIngresos(ingA, ingB, ingAOp, ingBOp) {
+  return (ingA!=null && ingAOp!=null && Math.round(ingA)!==Math.round(ingAOp)) ||
+         (ingB!=null && ingBOp!=null && Math.round(ingB)!==Math.round(ingBOp));
+}
+
+// ¿Esta fila (un rubro de ingreso, o el total declarado de ingresos) debe
+// omitir la comparación porcentual entre períodos? Un rubro individual la
+// omite si no cuenta como operativo en ALGUNO de los dos lados (keysA/B,
+// de _ingOperativoKeys); el total declarado de ingresos (esTotalIngreso)
+// la omite solo cuando el conjunto de ambos períodos realmente mezcla
+// algo no genuino (hayExclusion) — si el flujo no tiene asistencia
+// estatal, su propia variación % sigue siendo válida.
+function _esSinComparativoPct({ tipo, rA, rB, esTotalIngreso, keysA, keysB, hayExclusion }) {
+  if (esTotalIngreso) return hayExclusion;
+  return tipo === 'ingreso' && (
+    (rA ? !keysA.has(rA.key) : false) ||
+    (rB ? !keysB.has(rB.key) : false)
+  );
+}
+
 // Histórico de cobertura (ingresos operativos/egresos, mismo cálculo que
 // covA/covB en generarInformeFlujo) de TODOS los flujos cargados para la
 // MISMA empresa que fA (toda la serie, sin importar si son anteriores o
@@ -19623,12 +19662,11 @@ function buildComparacionFlujos() {
     });
 
     // Rubros de ingreso que SÍ cuentan para el operativo (ingAOp/ingBOp) en
-    // cada período — mismo criterio que _flujoIngOperativoRows (incluye
-    // overrides manuales ✓/A/✗ del popover de KPI), para no reimplementar
-    // la detección de asistencia estatal/saldo OP con otro criterio que
-    // pueda desalinearse del total que ya se muestra.
-    const _ingOpKeysA = new Set(_flujoIngOperativoRows(fA).map(r => r.key));
-    const _ingOpKeysB = new Set(_flujoIngOperativoRows(fB).map(r => r.key));
+    // cada período — ver _ingOperativoKeys (helper compartido con el
+    // reporte imprimible y el informe Word, para que los 3 nunca puedan
+    // desalinearse sobre qué es asistencia estatal/saldo OP).
+    const _ingOpKeysA = _ingOperativoKeys(fA);
+    const _ingOpKeysB = _ingOperativoKeys(fB);
 
     const _mkRow = ({rA, rB, _manual, _fuzzy}) => {
       const tipo = rA?.tipo || rB?.tipo || 'egreso';
@@ -19637,10 +19675,7 @@ function buildComparacionFlujos() {
       // "Saldo OP" no son ingresos genuinos — no tiene sentido comparar su
       // variación porcentual entre períodos (ver Var. nominal/Var. real
       // más abajo, que para esta fila muestran "—" en vez de un %).
-      const _sinPctOp = isIng && (
-        (rA ? !_ingOpKeysA.has(rA.key) : false) ||
-        (rB ? !_ingOpKeysB.has(rB.key) : false)
-      );
+      const _sinPctOp = _esSinComparativoPct({ tipo, rA, rB, keysA: _ingOpKeysA, keysB: _ingOpKeysB });
       // Normalizar signo: egresos siempre negativos para consistencia visual
       const _norm = (v) => v == null ? null : isIng ? v : -Math.abs(v);
       const vA = _norm(rA?.actual ?? null);
@@ -19735,9 +19770,7 @@ function buildComparacionFlujos() {
     // ¿Hay algo excluido del total operativo (ingAOp/ingBOp) en algún
     // período? Si no, no tiene sentido agregar la fila comparativa debajo
     // de TOTAL INGRESOS — sería idéntica y puro ruido.
-    const _hayExclusionIng =
-      (ingA!=null && ingAOp!=null && Math.round(ingA)!==Math.round(ingAOp)) ||
-      (ingB!=null && ingBOp!=null && Math.round(ingB)!==Math.round(ingBOp));
+    const _hayExclusionIng = _hayExclusionIngresos(ingA, ingB, ingAOp, ingBOp);
 
     // TOTAL INGRESOS usa el total de caja real (ingA/ingB), no el
     // operativo — aclaración explícita del usuario: la exclusión de
@@ -20169,16 +20202,13 @@ function exportarFlujoExcel() {
   const _rLastTotIngA = fA.rubros.filter(r=>r.tipo==='ingreso' && r.esTotal).slice(-1)[0]?.key;
   const _rLastTotIngB = fB.rubros.filter(r=>r.tipo==='ingreso' && r.esTotal).slice(-1)[0]?.key;
   const _rKeepTotIng = new Set([_rLastTotIngA,_rLastTotIngB].filter(Boolean));
-  // Mismo criterio que la pantalla: rubros que cuentan para el ingreso
-  // operativo (ingAOp/ingBOp) en cada período, incluidos overrides
-  // manuales del popover de KPI — para no comparar porcentualmente
-  // asistencia estatal/saldo OP, y para la fila comparativa que va debajo
-  // de TOTAL INGRESOS (ver el .map() de abajo).
-  const _ingOpKeysA = new Set(_flujoIngOperativoRows(fA).map(r => r.key));
-  const _ingOpKeysB = new Set(_flujoIngOperativoRows(fB).map(r => r.key));
-  const _hayExclusionIng =
-    (ingA!=null && ingAOp!=null && Math.round(ingA)!==Math.round(ingAOp)) ||
-    (ingB!=null && ingBOp!=null && Math.round(ingB)!==Math.round(ingBOp));
+  // Mismo helper compartido que la pantalla (_ingOperativoKeys/
+  // _hayExclusionIngresos) — para no comparar porcentualmente asistencia
+  // estatal/saldo OP, y para la fila comparativa que va debajo de TOTAL
+  // INGRESOS (ver el .map() de abajo).
+  const _ingOpKeysA = _ingOperativoKeys(fA);
+  const _ingOpKeysB = _ingOperativoKeys(fB);
+  const _hayExclusionIng = _hayExclusionIngresos(ingA, ingB, ingAOp, ingBOp);
   const compTableRows = _mergedExp.filter(({rA,rB})=>{
     const r=rA||rB; if(!r) return true;
     if(r.tipo==='resultado') return false;
@@ -20202,16 +20232,12 @@ function exportarFlujoExcel() {
     // análisis comparativo de ingresos, no para esta tabla de detalle).
     const _esTotalIngKept = !!((rA?.esTotal && rA?.tipo==='ingreso') || (rB?.esTotal && rB?.tipo==='ingreso'));
     // Pedido explícito: asistencia estatal/saldo OP no son ingresos
-    // genuinos — no comparar su variación porcentual entre períodos. Para
-    // la fila TOTAL INGRESOS en sí (_esTotalIngKept), que por construcción
-    // nunca aparece en _ingOpKeysA/B (son rubros de detalle, no el total),
-    // solo se omite cuando REALMENTE mezcla algo no genuino (_hayExclusionIng)
-    // — si el flujo no tiene asistencia estatal, su propia variación % es
-    // tan válida como la de "Resumen Comparativo" y no debe ocultarse.
-    const _sinPctOp = _esTotalIngKept ? _hayExclusionIng : (tipo==='ingreso' && (
-      (rA ? !_ingOpKeysA.has(rA.key) : false) ||
-      (rB ? !_ingOpKeysB.has(rB.key) : false)
-    ));
+    // genuinos — no comparar su variación porcentual entre períodos (ver
+    // _esSinComparativoPct, helper compartido con la pantalla).
+    const _sinPctOp = _esSinComparativoPct({
+      tipo, rA, rB, esTotalIngreso: _esTotalIngKept,
+      keysA: _ingOpKeysA, keysB: _ingOpKeysB, hayExclusion: _hayExclusionIng,
+    });
     // TOTAL EGRESOS: no confiar en el .actual crudo de cada Excel — algunos períodos
     // lo suman incluyendo IMP.CRED/DEB en su propio total y otros no (depende de cómo
     // se armó cada archivo), lo que compara peras con manzanas. Usar siempre la base
@@ -21535,16 +21561,13 @@ async function generarInformeFlujo() {
     // variación de ingresos (_listaRubros('ingreso')) aunque el total que
     // encabeza la sección (ingA/ingB, ver más arriba) ya lo excluye,
     // generando la misma inconsistencia que ese fix: el detalle no
-    // explicaba el total. Respeta el override manual del popover de KPI
-    // (✓/A/✗) de cada flujo, no solo la detección automática.
-    const _cfgIngA = _getRubrosCfg(fA)[_flujoKey(fA)]?.ingOp || {};
-    const _cfgIngB = fB ? (_getRubrosCfg(fB)[_flujoKey(fB)]?.ingOp || {}) : {};
-    const _esIngOperativoCandidato = (rA, rB) => {
-      const r = rA || rB;
-      const cfg = rA ? _cfgIngA : _cfgIngB;
-      const ov = _cfgOverrideLookup(cfg, r);
-      return ov !== null ? ov : !_esIngExcluido(r.label);
-    };
+    // explicaba el total. _ingOperativoKeys (helper compartido con la
+    // pantalla y el reporte imprimible) ya respeta el override manual del
+    // popover de KPI (✓/A/✗) de cada flujo, no solo la detección automática.
+    const _ingOpKeysA = _ingOperativoKeys(fA);
+    const _ingOpKeysB = _ingOperativoKeys(fB);
+    const _esIngOperativoCandidato = (rA, rB) =>
+      rA ? _ingOpKeysA.has(rA.key) : (rB ? _ingOpKeysB.has(rB.key) : true);
     const _listaRubros = (tipo) => {
       const candidatos = _mergedRubros.filter(({ rA, rB }) => {
         const r = rA || rB;
