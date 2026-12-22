@@ -3966,6 +3966,15 @@ self.onmessage = async (e) => {
           ⬇ Excel
         </button>
 
+        <!-- Diagnóstico de sincronización — siempre visible: antes, un
+             conteo distinto entre dispositivos (incluso por una causa
+             inocua, como filas ocultas al contar a mano en Sheets) se
+             sentía como "se perdieron datos" porque no había, dentro del
+             propio DBG, un lugar claro con los números reales. -->
+        <div id="trans-diag-sync" style="padding:5px 10px;font-size:9px;font-family:var(--mono);
+          color:var(--dim);white-space:nowrap;border:1px solid var(--bd2);border-radius:3px"
+          title="Cantidad real cargada en este dispositivo vs. la última cantidad que se sabe publicada en Sheets">—</div>
+
         <!-- Recuperación de copia local — siempre visibles (no detrás de
              ningún panel colapsado): pedido explícito, un usuario no
              encontraba "↩ Restaurar backup pre-sync"/"🗑 Vaciar local y
@@ -31554,6 +31563,7 @@ function buildTransferencias() {
   const content = document.getElementById('trans-content');
 
   try { _renderSafOrganismoEstado(); } catch(e) {}
+  try { _actualizarDiagnosticoSyncTrans(); } catch(e) {}
 
   if (!DATA.transferencias.length) {
     if (empty)   empty.style.display   = '';
@@ -49795,6 +49805,55 @@ const _LS_TRANS_BACKUP_SLOTS = ['lr_trans_bkp_0'];
 const _LS_TRANS_BKP_PTR      = 'lr_trans_bkp_ptr';
 const _LS_TRANS_LAST_CNT     = 'lr_trans_last_count';
 
+// Un registro de transferencia "vacío" (fila sin datos reales, producto
+// del parseo de un Excel con filas en blanco) no cuenta para ningún
+// conteo de diagnóstico — mismo criterio que ya usaba _dispararAutoSync
+// localmente (hoy reusado por el panel de diagnóstico de sync).
+function _transEsVacia(t) {
+  return !t.beneficiario && !t.saf && !t.organismo && !t.importe;
+}
+function _contarTransferenciasReales() {
+  return (DATA.transferencias || []).filter(t => !_transEsVacia(t)).length;
+}
+
+// Diagnóstico de sincronización de transferencias — un solo lugar de
+// verdad para la cantidad local actual, la última cantidad que se sabe
+// publicada en Sheets, y si hay una alerta de auto-sync detenido activa
+// por ese motivo (mismo criterio que la guarda real de _dispararAutoSync).
+// Pedido explícito: que esto nunca más se sienta como "se perdieron
+// datos" sin que haya, dentro del propio DBG, un lugar claro con los
+// números reales — en vez de depender de un conteo manual en Sheets
+// (que además puede confundirse con filas ocultas, como pasó una vez).
+function _diagnosticoSyncTrans() {
+  const local = _contarTransferenciasReales();
+  const ultimaPublicada = parseInt(localStorage.getItem(_LS_TRANS_LAST_CNT) || '0', 10);
+  const alertaActiva = ultimaPublicada > 0 && local > 0 && local < ultimaPublicada;
+  return { local, ultimaPublicada, alertaActiva };
+}
+
+// Refresca el texto/color del badge siempre visible "trans-diag-sync"
+// (toolbar de Transferencias). `diag` es opcional — si no se pasa, se
+// recalcula acá mismo (_dispararAutoSync ya lo tiene calculado y lo pasa
+// para no recalcularlo dos veces).
+function _actualizarDiagnosticoSyncTrans(diag) {
+  const el = document.getElementById('trans-diag-sync');
+  if (!el) return;
+  const d = diag || _diagnosticoSyncTrans();
+  if (d.ultimaPublicada === 0) {
+    el.textContent = `📊 Local: ${d.local.toLocaleString('es-AR')} · sin publicación previa registrada`;
+    el.style.color = 'var(--dim)';
+    el.style.borderColor = 'var(--bd2)';
+  } else if (d.alertaActiva) {
+    el.textContent = `⚠ Local: ${d.local.toLocaleString('es-AR')} < última publicada: ${d.ultimaPublicada.toLocaleString('es-AR')}`;
+    el.style.color = '#ff8c47';
+    el.style.borderColor = '#ff8c4744';
+  } else {
+    el.textContent = `✓ Local: ${d.local.toLocaleString('es-AR')} · última publicada: ${d.ultimaPublicada.toLocaleString('es-AR')}`;
+    el.style.color = '#1a9e68';
+    el.style.borderColor = 'rgba(71,255,180,.35)';
+  }
+}
+
 // Liberar espacio de slots viejos (de cuando había 3) que puedan seguir
 // ocupando lugar en navegadores que ya los escribieron.
 (function _purgeSlotsViejosTrans() {
@@ -53133,13 +53192,15 @@ function _dispararAutoSync() {
     }
     // No auto-sincronizar si el conteo de transferencias bajó respecto a la última publicación.
     // Excepción: si el conteo es 0 los datos aún no cargaron desde Sheets (no es una pérdida real).
-    const _transVaciaAS = t => !t.beneficiario && !t.saf && !t.organismo && !t.importe;
-    const _autoTransCount = (DATA.transferencias || []).filter(t => !_transVaciaAS(t)).length;
-    const _autoLastCount  = parseInt(localStorage.getItem(_LS_TRANS_LAST_CNT) || '0', 10);
-    if (_autoLastCount > 0 && _autoTransCount > 0 && _autoTransCount < _autoLastCount) {
+    // _diagnosticoSyncTrans: mismo helper compartido que alimenta el panel
+    // de diagnóstico siempre visible en Transferencias — una sola fuente
+    // de verdad para "¿hay una alerta de auto-sync activa?".
+    const _diagAS = _diagnosticoSyncTrans();
+    try { _actualizarDiagnosticoSyncTrans(_diagAS); } catch(e) {}
+    if (_diagAS.alertaActiva) {
       const ind2 = document.getElementById('save-indicator');
-      if (ind2) { ind2.textContent = `⚠ Auto-sync detenido: ${_autoTransCount} trans < ${_autoLastCount} previas. Publicá manualmente.`; ind2.style.color = '#ff8c47'; }
-      console.warn(`[AutoSync] Detenido — conteo bajó de ${_autoLastCount} a ${_autoTransCount}`);
+      if (ind2) { ind2.textContent = `⚠ Auto-sync detenido: ${_diagAS.local} trans < ${_diagAS.ultimaPublicada} previas. Publicá manualmente.`; ind2.style.color = '#ff8c47'; }
+      console.warn(`[AutoSync] Detenido — conteo bajó de ${_diagAS.ultimaPublicada} a ${_diagAS.local}`);
       return;
     }
     // No auto-sincronizar si los balances locales son 0 y el último conteo publicado era > 0.
@@ -53163,6 +53224,7 @@ function _dispararAutoSync() {
       try {
         await syncToCloud('Auto-sync');
         if (ind) { ind.textContent = '✓ Guardado en Sheets'; ind.style.color = '#47ffb4'; }
+        try { _actualizarDiagnosticoSyncTrans(); } catch(e) {}
       } catch(e) {
         if (intento < 2) {
           if (ind) { ind.textContent = `⚠ Error al guardar — reintentando (${intento + 1}/2)…`; ind.style.color = '#ff8c47'; }
