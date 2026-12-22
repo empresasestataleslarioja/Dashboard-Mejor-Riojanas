@@ -21349,6 +21349,63 @@ async function _cargarMammoth() {
   return false;
 }
 
+// Resalta en amarillo cualquier marcador "[...]" que haya quedado sin
+// completar en el informe (ej. "[COMPLETAR JUSTIFICATIVO]", "[FECHA NOTA
+// EMPRESA]") — pedido explícito: que se note a simple vista qué apartados
+// requieren completar a mano, tanto en el .docx descargado como en la
+// vista previa. Genérico por diseño (cualquier texto entre corchetes sin
+// corchetes anidados), para no tener que listar cada marcador existente
+// ni actualizar esto cada vez que se agregue uno nuevo.
+const _RE_PLACEHOLDER_INFORME = /\[[^\[\]]+\]/g;
+
+// Variante para el XML real del .docx (word/document.xml) — tiene que
+// resaltar SOLO el texto entre corchetes dentro de cada <w:r>, partiendo
+// el run en segmentos (antes/marcador/después) y agregando <w:highlight
+// w:val="yellow"/> únicamente al segmento resaltado, sin tocar el resto
+// del formato original de ese run (fuente, negrita, etc.).
+function _resaltarPlaceholdersXml(xml) {
+  // "<w:r" seguido de espacio o ">" — evita matchear <w:rPr>, <w:rFonts>, etc.
+  const RE_RUN = /<w:r(\s[^>]*)?>([\s\S]*?)<\/w:r>/g;
+  return xml.replace(RE_RUN, (runFull, attrs, inner) => {
+    const rPrMatch = inner.match(/^(\s*<w:rPr>[\s\S]*?<\/w:rPr>)([\s\S]*)$/);
+    const rPr = rPrMatch ? rPrMatch[1] : '';
+    const resto = rPrMatch ? rPrMatch[2] : inner;
+    // Solo runs con un <w:t>texto plano</w:t> simple — el resto (w:tab,
+    // w:br, runs sin w:t, etc.) queda intacto.
+    const tMatch = resto.match(/^\s*<w:t(\s[^>]*)?>([^<]*)<\/w:t>\s*$/);
+    if (!tMatch) return runFull;
+    const [, tAttrsRaw, texto] = tMatch;
+    if (!_RE_PLACEHOLDER_INFORME.test(texto)) return runFull;
+    _RE_PLACEHOLDER_INFORME.lastIndex = 0;
+    const tAttrs = (tAttrsRaw || '').replace(/\s*xml:space="preserve"/, '');
+    // Insertar <w:highlight> respetando el orden del esquema CT_RPr (va
+    // antes de w:u si está presente; si no hay rPr, se crea uno nuevo).
+    const rPrResaltado = rPr
+      ? (/<w:u[ \/>]/.test(rPr)
+          ? rPr.replace(/<w:u[ \/>]/, '<w:highlight w:val="yellow"/>$&')
+          : rPr.replace('</w:rPr>', '<w:highlight w:val="yellow"/></w:rPr>'))
+      : '<w:rPr><w:highlight w:val="yellow"/></w:rPr>';
+    const partes = [];
+    let last = 0, m;
+    _RE_PLACEHOLDER_INFORME.lastIndex = 0;
+    while ((m = _RE_PLACEHOLDER_INFORME.exec(texto))) {
+      if (m.index > last) partes.push({ t: texto.slice(last, m.index), hl: false });
+      partes.push({ t: m[0], hl: true });
+      last = m.index + m[0].length;
+    }
+    if (last < texto.length) partes.push({ t: texto.slice(last), hl: false });
+    return partes.map(p =>
+      `<w:r${attrs||''}>${p.hl ? rPrResaltado : rPr}<w:t${tAttrs} xml:space="preserve">${p.t}</w:t></w:r>`
+    ).join('');
+  });
+}
+
+// Variante para HTML (vista previa vía mammoth, y el fallback sin conexión).
+function _resaltarPlaceholdersHtml(html) {
+  return html.replace(_RE_PLACEHOLDER_INFORME, m =>
+    `<mark style="background:#ffeb3b;color:#111;padding:0 2px">${m}</mark>`);
+}
+
 async function _mostrarPreviaInformeWord(blob, nombreArchivo) {
   let htmlAprox;
   try {
@@ -21356,7 +21413,7 @@ async function _mostrarPreviaInformeWord(blob, nombreArchivo) {
     if (!disponible) throw new Error('sin conexión para previsualizar');
     const buf = await blob.arrayBuffer();
     const res = await window.mammoth.convertToHtml({ arrayBuffer: buf });
-    htmlAprox = res.value;
+    htmlAprox = _resaltarPlaceholdersHtml(res.value);
   } catch (e) {
     // Sin previsualización disponible — se descarga directo, como antes.
     _descargarBlobComoArchivo(blob, nombreArchivo);
@@ -21973,6 +22030,9 @@ async function generarInformeFlujo() {
       );
     }
 
+    // Resaltar en amarillo cualquier marcador "[...]" sin completar — ver
+    // _resaltarPlaceholdersXml, pedido explícito.
+    nuevoXml = _resaltarPlaceholdersXml(nuevoXml);
     zip.file('word/document.xml', nuevoXml);
     const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
     const nombreArchivo = 'Informe_' + fA.empresa.replace(/\s+/g,'_') + '_' + fA.periodo.replace(/\s+/g,'_') + '.docx';
@@ -22011,7 +22071,7 @@ function _generarInformeHTML(fA, fB, ipcInput) {
       + '<h2>ANÁLISIS DE EGRESOS:</h2><p>[COMPLETAR]</p>'
       + '<h2>DOCUMENTACIÓN ADJUNTADA:</h2>'
       + '<p>Sin otro particular, saludo atentamente.</p></body></html>';
-    const blob = new Blob([html], {type:'application/msword'});
+    const blob = new Blob([_resaltarPlaceholdersHtml(html)], {type:'application/msword'});
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url; a.download = 'Informe_'+fA.empresa.replace(/\s+/g,'_')+'.doc';
