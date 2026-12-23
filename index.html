@@ -19588,13 +19588,18 @@ function buildComparacionFlujos() {
   // Criterio confirmado: EGRESOS/IMP CRED-DÉB/SUBTOTAL/RESULTADO NETO se
   // tratan todos igual — signo natural (creció la magnitud = positivo),
   // color tipo egreso (positivo=rojo, negativo=verde), sin resguardo
-  // déficit↔superávit (los flujos reales siempre son deficitarios). Para
-  // "Resultado (néc. fondos)" se calcula un vn propio con esa misma
-  // fórmula abs-abs sobre necA/necB (sin tocar la variable compartida
-  // varNom, que sigue alimentando el informe Word con su propio criterio).
-  // _varRealRes ya viene en abs-abs (positivo=creció la magnitud) — mismo
-  // signo que necesita "igual que EGRESOS", no hace falta invertirlo.
-  const _vnNecFondos = (necA!=null&&necB!=null&&necB!==0) ? (Math.abs(necA)-Math.abs(necB))/Math.abs(necB)*100 : null;
+  // déficit↔superávit (los flujos reales siempre son deficitarios).
+  // "Resultado (néc. fondos)" debe mostrar el total EN $ DESPUÉS de Imp
+  // Cred/Deb (_resASigned/_resBSigned, de abajo hacia arriba) — no
+  // necA/necB ("Fondos solicitados" declarado en el Excel), que puede
+  // quedar desalineado del importe real cuando el usuario corrige a mano
+  // un rubro de Imp Cred/Deb y la divergencia resultante no supera el
+  // umbral que preferiría el valor declarado (ver _flujoDivergeDeBottomUp)
+  // — antes esta fila podía mostrar un número distinto al de las tarjetas
+  // "Resultado neto (actual/anterior)" de arriba, que sí usan
+  // _resASigned/_resBSigned. Se reusa _varNomRes (misma fórmula abs-abs,
+  // ya calculada sobre _resASigned/_resBSigned) en vez de un _vnNecFondos
+  // propio sobre necA/necB.
   const _resRows = [
     { lbl:`${_tagMetricaCap} egresos`,  vA: egrADet, vB: egrBDet, acento:'var(--neg)', posEsBueno: false },
     // Ingresos OPERATIVOS (ingAOp/ingBOp), no el total crudo (ingA/ingB) —
@@ -19605,7 +19610,7 @@ function buildComparacionFlujos() {
     // íntegro en la fila "TOTAL INGRESOS" de la tabla de detalle. Mismo
     // fix ya aplicado en el Informe Word (ver generarInformeFlujo).
     ...(ingAOp||ingBOp ? [{ lbl:`${_tagMetricaCap} ingresos`, vA: ingAOp, vB: ingBOp, acento:'var(--pos)', posEsBueno: true }] : []),
-    { lbl:`Resultado (néc. fondos)${_sufMetrica}`, vA: necA, vB: necB, acento: necA!=null&&necA<0?'var(--neg)':'var(--pos)', esResultado: true, vn: _vnNecFondos },
+    { lbl:`Resultado (néc. fondos)${_sufMetrica}`, vA: _resASigned, vB: _resBSigned, acento: _resASigned!=null&&_resASigned<0?'var(--neg)':'var(--pos)', esResultado: true, vn: _varNomRes },
     ...(ipc&&_resBSigned ? [{ lbl:`Resultado — Var. real (Fisher, IPC ${ipc}%)`, vA: _resASigned, vB: _resBSigned*(1+ipc/100), acento:'var(--dim)', note:true, esResultado: true, vn: _varRealRes }] : []),
   ];
   resumenEl.innerHTML = `<div style="background:var(--s2);border:1px solid var(--bd);border-radius:4px;
@@ -20220,9 +20225,6 @@ function exportarFlujoExcel() {
   const egrADet = _egrADet ?? _flujoEgrDetTotal(fA);
   const egrBDet = _egrBDet ?? _flujoEgrDetTotal(fB);
 
-  const necA = _necASignado != null ? Math.abs(_necASignado) : null;
-  const necB = _necBSignado != null ? Math.abs(_necBSignado) : null;
-
   const _varNomCov  = (covA != null && covB) ? (covA - covB) / covB * 100 : null;
   const _varRealCov = (_varNomCov != null && ipc) ? ((1 + _varNomCov / 100) / (1 + ipc / 100) - 1) * 100 : null;
 
@@ -20556,7 +20558,12 @@ function exportarFlujoExcel() {
         // comentario): esta fila es el análisis comparativo de ingresos,
         // no el total de caja.
         const _vnI = (ingAOp&&ingBOp) ? (Math.abs(ingAOp)-Math.abs(ingBOp))/Math.abs(ingBOp)*100 : null;
-        const _vnN = (_necASignado!=null&&_necBSignado!=null&&_necBSignado!==0) ? (Math.abs(_necASignado)-Math.abs(_necBSignado))/Math.abs(_necBSignado)*100 : null;
+        // "Resultado (néc. fondos)" debe mostrar el total DESPUÉS de Imp
+        // Cred/Deb (_rNetASign/_rNetBSign, de abajo hacia arriba) — no
+        // _necASignado/_necBSignado ("Fondos solicitados" declarado), que
+        // puede quedar desalineado del importe real (mismo fix que en
+        // _resRows de buildComparacionFlujos — ver su comentario).
+        const _vnN = _varNomRes;
         const _vnRealRes = _varRealRes;
         const _row = (lbl, vA, vB, vn, isIng=false) => `<tr style="border-top:1px solid ${T.bd}">
           <td style="padding:6px 14px;font-family:monospace;font-size:9.5px;color:${T.text}">${lbl}</td>
@@ -20566,7 +20573,7 @@ function exportarFlujoExcel() {
         </tr>`;
         return _row(`${_tagMetricaCap} egresos`, egrADet, egrBDet, _vnE, false)
              + _row(`${_tagMetricaCap} ingresos`, ingAOp, ingBOp, _vnI, true)
-             + _row(`Resultado (néc. fondos)${_sufMetrica}`, _necASignado, _necBSignado, _vnN, false)
+             + _row(`Resultado (néc. fondos)${_sufMetrica}`, _rNetASign, _rNetBSign, _vnN, false)
              + (ipc&&_varRealRes!=null ? `<tr style="border-top:1px solid ${T.bd};background:${T.acc}10">
                  <td style="padding:6px 14px;font-family:monospace;font-size:9px;font-style:italic;color:${T.dim}">Resultado — Var. real (Fisher, IPC ${ipc}%)</td>
                  <td style="padding:6px 10px;text-align:right;font-family:monospace;font-size:9.5px;color:${T.dim}">${C(_rNetASign)}</td>
