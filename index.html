@@ -17733,15 +17733,20 @@ function buildVistaIndividualFlujo(claveOverride) {
     (v < 0 ? '(' : '') + '$ ' + Math.abs(v).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2}) + (v < 0 ? ')' : '');
 
   // KPIs
-  // Preferir "Fondos solicitados" declarado en el Excel, pero si no hay
-  // ninguno (o diverge demasiado del resultado neto real) mostrar el
-  // calculado de abajo hacia arriba — mismo criterio ya usado en la
-  // lista de flujos (_flujoNecesidadParaLista) — para no dejar esta
-  // tarjeta vacía ni con un valor sin sentido cuando el Excel no trae
-  // una fila de resultado propia (caso real: ACCION VERDE sept-dic
-  // 2026).
+  // La tarjeta principal debe mostrar el total EN $ DESPUÉS de Imp
+  // Cred/Déb (_flujoResultadoBottomUp, de abajo hacia arriba) — no
+  // "Fondos solicitados" declarado en el Excel (_flujoNecesidadParaLista),
+  // que puede quedar desalineado del resultado real cuando se corrige a
+  // mano un rubro de Imp Cred/Déb y la divergencia no supera el umbral
+  // que preferiría igual el valor declarado (mismo fix ya aplicado en
+  // buildComparacionFlujos — ver su comentario). La tabla de pie
+  // (RESULTADO NETO) ya calculaba esto correctamente sumando mes a mes;
+  // esta tarjeta quedaba como la única que todavía mostraba el valor
+  // declarado, sin coincidir con su propia tabla de abajo.
   const _necInfo = _flujoNecesidadParaLista(f);
   const necA = _necInfo.valor;
+  const _resBU = _flujoResultadoBottomUp(f);
+  const resultado = _resBU != null ? _resBU : necA;
   const ingA = _flujoIngTotal(f);
   // Ingresos detalle, igual que "TOTAL INGRESOS" de la tabla — mostrar acá el
   // total declarado por el Excel (ingA) hacía que esta tarjeta no coincidiera
@@ -17766,13 +17771,18 @@ function buildVistaIndividualFlujo(claveOverride) {
     cov_ing: { f, categoria: 'ingOp',   titulo: 'Ingresos operativos', rows: _ingOpRows_ind, totalLabel: 'Total ingresos operativos' },
     cov_lab: { f, categoria: 'laboral', titulo: 'Costo laboral',       rows: _labRows_ind,   totalLabel: 'Total costo laboral' },
   };
-  const necCol   = necA == null ? 'var(--dim)' : necA < 0 ? 'var(--neg)' : 'var(--pos)';
-  const _necLbl  = _necInfo.estimado
-    ? '<span style="color:#ff8c47" title="No hay un monto de &quot;Fondos solicitados&quot; declarado (o difiere demasiado del resultado neto real) — se muestra el resultado neto calculado de abajo hacia arriba">≈ Fondos solicitados (estimado)</span>'
-    : 'Fondos solicitados';
+  const necCol   = resultado == null ? 'var(--dim)' : resultado < 0 ? 'var(--neg)' : 'var(--pos)';
+  // Nota: "Fondos solicitados" declarado difiere del resultado neto que
+  // se muestra — mismo criterio de divergencia que ya usa
+  // _flujoDivergeDeBottomUp/auditarFlujosInconsistentes, para no
+  // duplicar el umbral con otro distinto.
+  const _difiereDeclarado = necA != null && resultado != null && _flujoDivergeDeBottomUp(f, necA, resultado);
+  const _necLbl  = _difiereDeclarado
+    ? `<span style="color:#ff8c47" title="&quot;Fondos solicitados&quot; declarado en el Excel (${fmt(necA)}) difiere del resultado neto calculado de abajo hacia arriba (después de Imp. Cred/Déb) — se muestra el calculado">Resultado neto ⚠</span>`
+    : 'Resultado neto';
 
   document.getElementById('flujo-kpis').innerHTML = [
-    { l:_necLbl,       v:fmt(necA),   c:necCol, big:true },
+    { l:_necLbl,       v:fmt(resultado),   c:necCol, big:true },
     { l:'Total ingresos',           v:fmt(ingADet),   c:'#1a9e68' },
     // Egresos detalle (sin imp. créd/déb), igual que cobertura/subtotal más abajo —
     // mostrar acá el total bruto importado del Excel (egrA) hacía que esta tarjeta
@@ -17887,20 +17897,18 @@ function buildVistaIndividualFlujo(claveOverride) {
   // "TOTAL INGRESOS" declarado puede no coincidir con la suma real de los
   // rubros de ingreso detalle, y este estimado quedaría desalineado del
   // resto del pie (que sí suma el detalle mes a mes).
-  const { impCredDeb: _impCDEstim, resultado: _resEstim } = _calcResultadoNeto(ingADet, egrAajust);
-  // "Fondos solicitados" (necA) sigue siendo el valor que muestra la tarjeta
-  // de arriba — puede ser un monto declarado/gestionado, distinto del cálculo
-  // puro de abajo hacia arriba (ver auditarFlujosInconsistentes, pensada
-  // justamente para detectar cuándo difieren mucho). Pero el Imp. Cred/Déb
-  // del CUADRO (pie SUBTOTAL/IMP/RESULTADO NETO) ya NO se fuerza a 0 solo
-  // porque exista necA: antes se asumía que necA ya lo tenía descontado, pero
-  // esa suposición deja de valer en cuanto se edita un ingreso/egreso a mano
-  // en el dashboard sin volver a tocar "Fondos solicitados" en la misma
-  // proporción (caso real: Bodega y Fincas de Aminga) — el cuadro quedaba
-  // mostrando $0 de impuesto y un RESULTADO NETO idéntico al SUBTOTAL, sin
-  // reflejar el 1,2%. Mismo criterio que ya usan _flujoResultadoBottomUp y
-  // buildComparacionFlujos: estimar siempre que no haya un rubro real.
-  const resultado  = necA != null ? necA : _resEstim;
+  const { impCredDeb: _impCDEstim } = _calcResultadoNeto(ingADet, egrAajust);
+  // "resultado" ya viene calculado más arriba (_resBU, de abajo hacia
+  // arriba — ver su comentario) y se reutiliza acá sin recalcularlo, para
+  // que la tarjeta de arriba y el pie SUBTOTAL/IMP/RESULTADO NETO nunca
+  // puedan volver a mostrar números distintos para lo mismo. El Imp.
+  // Cred/Déb del CUADRO ya NO se fuerza a 0 solo porque exista un
+  // resultado declarado: antes se asumía que "Fondos solicitados" ya lo
+  // tenía descontado, pero esa suposición deja de valer en cuanto se
+  // edita un ingreso/egreso a mano en el dashboard sin volver a tocar
+  // "Fondos solicitados" en la misma proporción (caso real: Bodega y
+  // Fincas de Aminga) — el cuadro quedaba mostrando $0 de impuesto y un
+  // RESULTADO NETO idéntico al SUBTOTAL, sin reflejar el 1,2%.
   const impCredDeb = _rubroImpCD ? Math.abs(_rubroImpCD.actual || 0) : _impCDEstim;
   const subtotal   = resultado + impCredDeb;
   // Aviso: el impuesto sobre créditos/débitos es ~1,2% — si el valor cargado es
