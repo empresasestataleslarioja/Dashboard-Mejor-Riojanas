@@ -21731,16 +21731,24 @@ async function generarInformeFlujo() {
                    'JULIO','AGOSTO','SEPTIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'];
     const fecha = hoy.getDate() + ' DE ' + meses[hoy.getMonth()] + ' DE ' + hoy.getFullYear();
 
+    // "(déficit)" solo corresponde a la necesidad de fondos/resultado neto
+    // (necA/necB/necARaw/necBRaw) — un egreso es negativo por convención de
+    // signo, no es un "déficit" en sí mismo. fmtMPlain (sin esa leyenda) es
+    // para citar egresos; fmtM se sigue usando tal cual para necesidad de
+    // fondos/resultado (pedido explícito: quitar "(déficit)" del apartado
+    // ANÁLISIS DE EGRESOS, donde antes aparecía indebidamente).
     const fmtM  = v => v==null?'—':(v<0?'$'+Math.abs(v).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2})+' (déficit)':'$'+v.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2}));
+    const fmtMPlain = v => v==null?'—':'$'+Math.abs(v).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
     const fmtP  = v => v==null?'—':(v>0?'+':'')+v.toFixed(2)+'%';
     const fmtPa = v => v==null?'—':Math.abs(v).toFixed(2)+'%';
     // Cita un monto comparado (puede venir en promedio mensual) junto con
     // el total real del flujo cuando corresponde — pedido explícito: no
     // alcanza con aclarar UNA vez que se compara en promedio mensual, hay
     // que poder ver también el importe total (sin promediar) de cada lado.
-    const _compareConTotal = (vComparado, vTotalReal) => _promedioMensualActivo
-      ? fmtM(vComparado) + '/mes (total informado: ' + fmtM(vTotalReal) + ')'
-      : fmtM(vComparado);
+    // `fmt` es parametrizable para poder citar egresos sin "(déficit)".
+    const _compareConTotal = (vComparado, vTotalReal, fmt = fmtM) => _promedioMensualActivo
+      ? fmt(vComparado) + '/mes (total informado: ' + fmt(vTotalReal) + ')'
+      : fmt(vComparado);
 
     // Texto variación nominal
     const textoVarNom = varNom != null
@@ -21869,7 +21877,7 @@ async function generarInformeFlujo() {
       '{{VAR_INGRESOS}}':    varIng!=null?(varIng>0?'incremento':'reducción')+' del '+fmtPa(varIng):'[COMPLETAR VARIACIÓN]',
       '{{COMPARE_INGRESOS}}':fB?((fB.periodo)+': '+_compareConTotal(ingB,ingBRaw)+'; '+fA.periodo+': '+_compareConTotal(ingA,ingARaw)):'[COMPLETAR]',
       '{{VAR_EGRESOS}}':     varEgr!=null?(varEgr>0?'incremento':'reducción')+' del '+fmtPa(varEgr):'[COMPLETAR]',
-      '{{COMPARE_EGRESOS}}': fB?(_compareConTotal(egrB,egrBRaw)+' a '+_compareConTotal(egrA,egrARaw)):'[COMPLETAR]',
+      '{{COMPARE_EGRESOS}}': fB?(_compareConTotal(egrB,egrBRaw,fmtMPlain)+' a '+_compareConTotal(egrA,egrARaw,fmtMPlain)):'[COMPLETAR]',
       '{{IPC}}':             ipc ? ipc.toString() : '[IPC]',
       '{{VAR_REAL}}':        varReal!=null?fmtPa(varReal):'[COMPLETAR]',
       '{{COV_LAB_ANT}}':     labCovB!=null?labCovB.toFixed(2)+'%':'[COMPLETAR]',
