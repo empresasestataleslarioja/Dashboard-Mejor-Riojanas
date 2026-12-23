@@ -18795,7 +18795,12 @@ function _esImpCredDeb(lbl) {
 // valor con un error ya conciliado con un informe emitido previamente)
 // en vez de recalcularlo cada uno por su cuenta.
 function _rubroImpCDDeclarado(f) {
-  const r = (f?.rubros || []).find(r2 => !r2.esTotal && _esImpCredDeb(r2.label) &&
+  // No se filtra por r.esTotal/r.tipo: el nombre (_esImpCredDeb) ya es
+  // suficientemente específico, y una fila de Imp Cred/Deb mal clasificada
+  // (ej. importada o editada como "Resultado/Fondos", esTotal:true) debe
+  // seguir reconociéndose como declarada en vez de caer a la estimación
+  // por fórmula.
+  const r = (f?.rubros || []).find(r2 => _esImpCredDeb(r2.label) &&
     (r2.actual != null || Object.values(r2.porMes || {}).some(v => v != null)));
   if (!r) return null;
   if (r.actual != null) return r;
