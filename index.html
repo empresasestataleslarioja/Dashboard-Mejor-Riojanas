@@ -14469,7 +14469,11 @@ function _confirmarImportFlujo(res) {
   const _totalEgrDetalle = res.rubros
     .filter(r2 => r2.tipo === 'egreso' && !r2.esTotal && !_esImpCredDeb(r2.label))
     .reduce((s, r2) => s + Math.abs(r2.actual || 0), 0);
-  const _impCDPreview = res.rubros.find(r2 => !r2.esTotal && _esImpCredDeb(r2.label) && r2.actual != null);
+  // _rubroImpCDDeclarado (no un .find directo): si el Excel no trae columna
+  // de Total para esta fila (solo el desglose mensual), un .find exigiendo
+  // r2.actual != null la descartaría ENTERA y estas validaciones no
+  // correrían — mismo criterio ya usado para mostrar el dato en pantalla.
+  const _impCDPreview = _rubroImpCDDeclarado(res);
   let _avisoImpCD = '';
   if (_impCDPreview && _totalEgrDetalle > 0) {
     const ratio = Math.abs(_impCDPreview.actual) / _totalEgrDetalle;
@@ -14505,6 +14509,41 @@ function _confirmarImportFlujo(res) {
       _avisoImpCD = _avisoImpCD ? _avisoImpCD + '\n' + _avisoFormula : _avisoFormula;
     }
   }
+  // Control por MES, no solo por total del período (pedido explícito, tras
+  // un caso real: el total del período venía razonablemente cerca de lo
+  // esperado, pero UN mes puntual del desglose (diciembre) no surgía de la
+  // fórmula — el chequeo de arriba, al mirar solo el total, no señala cuál
+  // mes está mal. Compara cada mes declarado contra 1,2% de |ingresos −
+  // egresos| de ESE mes puntual, igual que ya hace el panel/informe al
+  // mostrarlo (ver _mesIng/_mesEgr en buildVistaIndividualFlujo), para que
+  // la inconsistencia se detecte ACÁ, al cargar, en vez de descubrirse
+  // después comparando paneles.
+  if (_impCDPreview && res.meses?.length > 1) {
+    const _mesIngPrev = m => res.rubros.filter(r2 => r2.tipo === 'ingreso' && !r2.esTotal)
+      .reduce((s, r2) => s + (r2.porMes?.[m] ?? 0), 0);
+    const _mesEgrPrev = m => res.rubros.filter(r2 => r2.tipo === 'egreso' && !r2.esTotal && !_esImpCredDeb(r2.label))
+      .reduce((s, r2) => s + (r2.porMes?.[m] ?? 0), 0);
+    const _mesesConError = [];
+    res.meses.forEach(m => {
+      const declarado = _impCDPreview.porMes?.[m];
+      if (declarado == null) return; // mes sin dato declarado para esta fila — nada que validar
+      const esperado = Math.abs(_mesIngPrev(m) - _mesEgrPrev(m)) * 0.012;
+      const tolerancia = Math.max(esperado * 0.01, 50);
+      if (Math.abs(Math.abs(declarado) - esperado) > tolerancia) {
+        _mesesConError.push({ mes: m, declarado: Math.abs(declarado), esperado });
+      }
+    });
+    if (_mesesConError.length) {
+      const _fmtAvisoMes = v => '$ ' + Math.abs(Math.round(v)).toLocaleString('es-AR');
+      const _detalleMeses = _mesesConError
+        .map(e => `${e.mes}: cargado ${_fmtAvisoMes(e.declarado)} / esperado ${_fmtAvisoMes(e.esperado)}`)
+        .join(' · ');
+      const _avisoPorMes = `⚠ "${_impCDPreview.label}" no coincide con la fórmula (1,2% de ingresos − egresos) ` +
+        `en ${_mesesConError.length === 1 ? 'el mes' : 'los meses'}: ${_detalleMeses} — revisá esos meses puntuales ` +
+        `antes de guardar (el total del período puede cerrar igual aunque un mes individual esté mal).`;
+      _avisoImpCD = _avisoImpCD ? _avisoImpCD + '\n' + _avisoPorMes : _avisoPorMes;
+    }
+  }
 
   const avisoEl = document.getElementById('fc-aviso-impcd');
   if (avisoEl) {
@@ -14525,7 +14564,10 @@ function _confirmarImportFlujo(res) {
         '<th style="text-align:right;padding:3px 8px;background:var(--s3);border-bottom:1px solid var(--bd)">Var %</th>' +
       '</tr></thead><tbody>' +
       res.rubros.map(r => {
-        const sospechoso = _avisoImpCD && r === _impCDPreview;
+        // Comparar por key, no por referencia: _rubroImpCDDeclarado puede
+        // devolver una copia (cuando deriva el total de porMes porque
+        // r.actual venía null), no el objeto original de res.rubros.
+        const sospechoso = _avisoImpCD && _impCDPreview && r.key === _impCDPreview.key;
         const col = sospechoso ? 'color:var(--neg);font-weight:700'
           : r.tipo==='ingreso'?'color:#1a9e68':r.tipo==='resultado'?'font-weight:600':'';
         const vp  = r.var_pct != null ? ((r.var_pct*100)>=0?'+':'')+(r.var_pct*100).toFixed(2)+'%' : '—';
