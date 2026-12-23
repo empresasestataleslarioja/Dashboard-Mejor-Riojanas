@@ -21632,7 +21632,14 @@ async function generarInformeFlujo() {
     // inicial propuesto (deficit_inicial_propuesto, que es el monto real
     // del flujo, no un promedio mensual).
     const necARaw = _flujoNecesidadParaLista(fA).valor;
-    const varNom  = _c ? _c.varNom : _varNecesidad(necA, necB);
+    // Se calcula siempre acá mismo con el necA/necB ya corregido (NUNCA se
+    // reutiliza _c.varNom): ese campo de window._compActiva quedó calculado
+    // con el necA/necB viejo (declarado) de antes del fix de "Resultado
+    // (néc. fondos)" — reutilizarlo hacía que el Word citara una variación
+    // % distinta a la que ya mostraba la pantalla, aunque los montos en sí
+    // ya estuvieran corregidos. Mismo criterio que varReal (ver su
+    // comentario, ya la calcula siempre de cero).
+    const varNom  = _varNecesidad(necA, necB);
     // Var. real: comparar necA directamente contra necB ya llevado a pesos
     // de hoy (necB*(1+ipc/100)) con _varNecesidad — NUNCA Fisher-deflactar
     // varNom con "(1+varNom/100)/(1+ipc/100)-1": esa fórmula asume una
