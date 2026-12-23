@@ -21613,17 +21613,17 @@ async function generarInformeFlujo() {
       ? 'Se consideró el IPC mensual de cada uno de los siguientes meses: ' +
         _ipcDetalleA.detalle.map(d => d.mes + ' (' + d.valor.toFixed(1).replace('.', ',') + '%)').join(', ').replace(/, ([^,]+)$/, ' y $1') + '.'
       : 'Sin dato de IPC mensual cargado para este período — completar manualmente.';
-    // _flujoNecesidadSignada (no _flujoNecesidad, que siempre devuelve un
-    // valor absoluto) — fmtM más abajo distingue déficit por el signo, y
-    // con el valor sin signo esa etiqueta nunca aparecía en el Word.
-    // Preferir "Fondos solicitados" declarado, pero si no hay ninguno (o
-    // diverge demasiado del resultado neto real) usar el calculado de
-    // abajo hacia arriba — mismo criterio que la vista individual y el
-    // comparativo (_flujoNecesidadParaLista) — para que el Word no quede
-    // con "[COMPLETAR]" cuando el Excel no trae una fila de resultado
-    // propia (caso real: ACCION VERDE sept-dic 2026).
-    const necA = _c ? _c.necA : _flujoNecesidadParaLista(fA).valor;
-    const necB = _c ? _c.necB : _flujoNecesidadParaLista(fB).valor;
+    // El párrafo de "Resultado neto"/variación debe citar el total EN $
+    // DESPUÉS de Imp Cred/Déb (_resASigned/_resBSigned, de abajo hacia
+    // arriba) — no "Fondos solicitados" declarado (_flujoNecesidadParaLista),
+    // que puede quedar desalineado del resultado real cuando se corrige a
+    // mano un rubro de Imp Cred/Déb (mismo fix ya aplicado en pantalla:
+    // buildVistaIndividualFlujo y buildComparacionFlujos — ver sus
+    // comentarios). Se reutiliza _c._resASigned/_resBSigned cuando el
+    // comparativo en pantalla está fresco, para que el Word cite
+    // exactamente el mismo número que ya vio el usuario ahí.
+    const necA = _c ? _c._resASigned : _flujoResultadoBottomUp(fA);
+    const necB = _c ? _c._resBSigned : _flujoResultadoBottomUp(fB);
     // Fondos Solicitados REAL del flujo actual, nunca el valor de necA de
     // arriba — ese puede venir normalizado a "promedio mensual" (vía _c)
     // cuando el período actual y el anterior tienen distinta cantidad de
