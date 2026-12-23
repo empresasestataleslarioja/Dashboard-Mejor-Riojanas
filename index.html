@@ -17461,7 +17461,7 @@ function _flujoResultadoBottomUp(f) {
   const egrDet = _flujoEgrDetTotal(f);
   if (ingA == null || egrDet == null) return null;
   const subtotal = ingA - Math.abs(egrDet);
-  const rubroImpCD = (f.rubros || []).find(r => !r.esTotal && _esImpCredDeb(r.label) && r.actual != null);
+  const rubroImpCD = _rubroImpCDDeclarado(f);
   const impCredDeb = rubroImpCD ? Math.abs(rubroImpCD.actual || 0) : _impCDEstimado(subtotal);
   return subtotal - impCredDeb;
 }
@@ -17838,7 +17838,7 @@ function buildVistaIndividualFlujo(claveOverride) {
   // porque ese total puede venir ya neto o ya bruto según el archivo de origen: si
   // ya excluye el impuesto, restarlo de nuevo duplica el descuento y desalinea el
   // pie (SUBTOTAL/RESULTADO NETO) respecto de la suma de las columnas mensuales.
-  const _rubroImpCD = f.rubros.find(r => !r.esTotal && _esImpCredDeb(r.label) && r.actual != null);
+  const _rubroImpCD = _rubroImpCDDeclarado(f);
   const egrAajust   = _flujoEgrDetTotal(f) ?? egrA;
   // ingADet (detalle), no ingA (declarado) — mismo motivo que ya evitó usar
   // egrA (bruto) más arriba: si el Excel clasificó mal algún rubro, el
@@ -18734,6 +18734,33 @@ function _esImpCredDeb(lbl) {
   return false;
 }
 
+// Busca el rubro DECLARADO de Imp. Cred/Déb de un flujo — acepta que
+// r.actual venga null (ej. el Excel de origen no traía columna de Total
+// para esa fila, solo el desglose mensual) siempre que haya al menos un
+// mes con dato en porMes; en ese caso deriva el total sumando los meses.
+// Pedido explícito, caso real: con actual=null el rubro se descartaba
+// ENTERO (el .find exigía r.actual != null) y TODO el flujo caía a
+// estimar el Imp. Cred/Déb por fórmula (1,2%) mes a mes, aunque el
+// desglose declarado tuviera datos correctos para la mayoría de los
+// meses — eso desalineaba el panel/informe (que estimaba) del editor de
+// rubros (que muestra el desglose mensual crudo tal cual, sin filtrar
+// por actual), incluso para meses sin ningún error de carga. Esta
+// función es la única fuente de verdad para "¿hay un Imp. Cred/Déb
+// declarado para este flujo?" — se usa en vez de reimplementar el mismo
+// .find en cada consumidor (vista individual, comparación, reporte
+// imprimible, Excel comparativo, informe Word, alertas de calidad de
+// dato), para que todos respeten el mismo dato declarado (aunque sea un
+// valor con un error ya conciliado con un informe emitido previamente)
+// en vez de recalcularlo cada uno por su cuenta.
+function _rubroImpCDDeclarado(f) {
+  const r = (f?.rubros || []).find(r2 => !r2.esTotal && _esImpCredDeb(r2.label) &&
+    (r2.actual != null || Object.values(r2.porMes || {}).some(v => v != null)));
+  if (!r) return null;
+  if (r.actual != null) return r;
+  const suma = Object.values(r.porMes || {}).reduce((s, v) => s + (v || 0), 0);
+  return { ...r, actual: suma };
+}
+
 // Estimación del Imp. Cred/Déb (1,2%) cuando el flujo no trae un rubro real
 // cargado para ese concepto: solo corresponde si el subtotal/resultado
 // sobre el que se calcula es negativo (déficit) — un mes o período con
@@ -19479,8 +19506,8 @@ function buildComparacionFlujos() {
   // pasarle el bruto a _calcResultadoNeto hace que le reste el 1,2% de nuevo por su
   // cuenta, contando el impuesto dos veces. Igual que en buildVistaIndividualFlujo:
   // si hay un rubro real de impuesto, usar su valor; si no, estimar 1,2%.
-  const _rubroImpA_res = fA.rubros.find(r => !r.esTotal && _esImpCredDeb(r.label) && r.actual != null);
-  const _rubroImpB_res = fB.rubros.find(r => !r.esTotal && _esImpCredDeb(r.label) && r.actual != null);
+  const _rubroImpA_res = _rubroImpCDDeclarado(fA);
+  const _rubroImpB_res = _rubroImpCDDeclarado(fB);
   // Total de ingresos CRUDO (ingA/ingB), no operativo — aclaración
   // explícita del usuario: excluir asistencia financiera del Estado es
   // válido SOLO para el análisis comparativo de ingresos entre dos
@@ -19843,8 +19870,8 @@ function buildComparacionFlujos() {
       + _mkTotalRow(`${_tagMetrica} EGRESOS`, egrADet != null ? -Math.abs(egrADet) : null, egrBDet != null ? -Math.abs(egrBDet) : null, 'var(--neg)', 'var(--neg)');
   })() + (() => {
     // Filas computadas tfoot: SUBTOTAL ING-EGR · IMP CRED/DEB · RESULTADO NETO
-    const _rubroImpA = (fA.rubros||[]).find(r => !r.esTotal && _esImpCredDeb(r.label) && r.actual != null);
-    const _rubroImpB = (fB.rubros||[]).find(r => !r.esTotal && _esImpCredDeb(r.label) && r.actual != null);
+    const _rubroImpA = _rubroImpCDDeclarado(fA);
+    const _rubroImpB = _rubroImpCDDeclarado(fB);
     const { subtotal: subA } = _calcResultadoNeto(ingA, egrADet);
     const { subtotal: subB } = _calcResultadoNeto(ingB, egrBDet);
     const impA = _rubroImpA ? Math.abs(_rubroImpA.actual || 0) : _impCDEstimado(subA || 0);
@@ -20618,8 +20645,8 @@ function exportarFlujoExcel() {
         // para que aparezcan una sola vez, al final real del cuadro — el
         // <thead> sigue repitiéndose en cada página, que es lo que
         // corresponde para no perder de vista las columnas.
-        const _rubroImpA2 = (fA.rubros||[]).find(r => !r.esTotal && _esImpCredDeb(r.label) && r.actual != null);
-        const _rubroImpB2 = (fB.rubros||[]).find(r => !r.esTotal && _esImpCredDeb(r.label) && r.actual != null);
+        const _rubroImpA2 = _rubroImpCDDeclarado(fA);
+        const _rubroImpB2 = _rubroImpCDDeclarado(fB);
         const { subtotal: subA } = _calcResultadoNeto(ingA, egrADet);
         const { subtotal: subB } = _calcResultadoNeto(ingB, egrBDet);
         const impA = _rubroImpA2 ? Math.abs(_rubroImpA2.actual || 0) : _impCDEstimado(subA || 0);
@@ -20748,8 +20775,8 @@ function exportarComparativoExcelReal() {
     const _vBEq = (v) => (v != null && ipc) ? v * (1 + ipc / 100) : null;
 
     // Mismo cálculo bottom-up que ya usan la pantalla y el reporte imprimible
-    const _rubroImpA = (fA.rubros || []).find(r => !r.esTotal && _esImpCredDeb(r.label) && r.actual != null);
-    const _rubroImpB = (fB.rubros || []).find(r => !r.esTotal && _esImpCredDeb(r.label) && r.actual != null);
+    const _rubroImpA = _rubroImpCDDeclarado(fA);
+    const _rubroImpB = _rubroImpCDDeclarado(fB);
     const { subtotal: subA } = _calcResultadoNeto(ingA, egrADet);
     const { subtotal: subB } = _calcResultadoNeto(ingB, egrBDet);
     const impA = _rubroImpA ? Math.abs(_rubroImpA.actual || 0) : _impCDEstimado(subA || 0);
@@ -49073,7 +49100,7 @@ function renderNetoKPI(emp, years) {
 function _flujosConImpCDSospechoso() {
   const out = [];
   Object.entries(DATA.flujos || {}).forEach(([clave, f]) => {
-    const rubroImpCD = (f.rubros||[]).find(r => !r.esTotal && _esImpCredDeb(r.label) && r.actual != null);
+    const rubroImpCD = _rubroImpCDDeclarado(f);
     if (!rubroImpCD) return;
     const baseEgr = Math.abs(_flujoEgrDetTotal(f) || 0);
     if (baseEgr <= 0) return;
